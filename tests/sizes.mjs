@@ -1,0 +1,36 @@
+// Measures every screen on several phones: text under 13 px, touch targets under 44 px, anything cut off or sticking out. node tests/sizes.mjs [day]
+import { serve, chromium } from './shot.mjs';
+import { newGame, act } from '../js/game.js';
+import { newGame as born } from './stage.mjs';
+import { EVENTS } from '../js/events.js';
+import * as bot from './bot.mjs';
+import { PHONES, EYES, fit, note, report } from './fit.mjs';
+const DAY = +process.argv[2] || 30, STOP = Symbol('stop');
+const until = (S, wish) => { try { while (!S.over) bot.playDay(S, 'keen', () => { if (wish(S)) throw STOP; }); } catch (e) { if (e !== STOP) throw e; return S; } throw Error(`never happened: ${wish}`); };
+const mid = until(newGame(9, 'standard'), S => S.day >= DAY && !S.raid && !S.report && !S.story.at), long = mid.shadows.forEach((s, k) => { s.name = ['Constantinople', 'Weltenwanderer', 'Schattenkoenig'][k % 3]; }), from = w => until(structuredClone(mid), w), states = {
+  fresh: born(9, 'standard'), mid, doors: from(S => S.raid?.phase === 'doors' && !S.story.at), fight: from(S => S.raid?.battle?.phase === 'act' && S.raid.battle.round > 1 && !S.story.at), bind: from(S => S.raid?.phase === 'bind' && !S.story.at), done: from(S => S.raid?.phase === 'done' && !S.story.at), report: from(S => S.report && !S.raid && !S.story.at), final: from(S => S.raid?.kind === 'final' && S.raid.battle && !S.story.at),
+};
+const events = Object.keys(EVENTS).map(id => { const S = structuredClone(mid), e = EVENTS[id].set(S); S.event = e && { id, ...e }; return S.event && S; }).filter(Boolean);
+const server = await serve(4555), browser = await chromium.launch(), found = new Map();
+const opener = page => async S => { await page.evaluate(s => { localStorage.clear(); localStorage.setItem('duskgate.save', s); }, JSON.stringify(S)); await page.reload(); await page.click('text=Continue'); };
+await Promise.all(PHONES.map(async ([w, h, bottom]) => {
+  const page = await browser.newPage({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }); page.on('pageerror', e => found.set(`error ${e.message}`, [`${w}`]));
+  await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom } }); await page.route('**/sw.js', r => r.abort()); await page.goto('http://localhost:4555/');
+  const look = async name => { for (const f of await page.evaluate(fit, EYES)) note(found, f, `${name}@${w}x${h}`); };
+  const open = opener(page);
+  await look('title'); await page.click('text=New campaign'); await look('levels'); await page.click('text=Standard'); await page.waitForTimeout(420); await look('first scene');
+  for (const n of ['fresh', 'doors', 'fight', 'bind', 'done', 'report', 'final']) { await open(states[n]); await look(n); }
+  await open(states.mid); await look('map');
+  // every kind of region
+  const spots = await page.evaluate(async () => { const S = JSON.parse(localStorage.getItem('duskgate.save')), m = await import('./js/map.js'), W = await import('./js/world.js'), pick = [t => t.gate?.twist && W.canReach(S, t), t => t.gate && !W.canReach(S, t), t => t.owner === 0 && !t.hall && !t.gate, t => t.owner === -1 && W.touches(S, t) && !t.gate, t => t.owner > 0 && !t.gate, t => t.hall]; const c = document.querySelector('.mapbox canvas').getBoundingClientRect(), k = Math.min(c.width / m.MAP_W, c.height / m.MAP_H); return pick.map(f => S.map.find(t => t.land && f(t))).filter(Boolean).map(t => { const [x, y] = m.centre(t.i); return [c.left + (c.width - m.MAP_W * k) / 2 + x * k, c.top + (c.height - m.MAP_H * k) / 2 + y * k]; }); });
+  for (const [n, at] of spots.entries()) { await page.touchscreen.tap(...at); await look(`region ${n}`); for (const t of ['Send shadows', 'Post guard', 'Build', 'Improve']) if (await page.locator('.foot button', { hasText: t }).count()) { await page.locator('.foot button', { hasText: t }).first().click(); await look(t); await page.click('[aria-label=Close]'); } }
+  for (const t of ['Shadows', 'Hunter', 'Research', 'Guilds']) { await page.click(`nav >> text=${t}`); await look(t); if (t === 'Shadows') { await page.click('.party .card'); await look('shadow'); await page.click('text=Release'); await look('release'); await page.click('[aria-label=Close], .sheet button >> nth=0'); } }
+  await page.click('[aria-label=Menu]'); await look('menu'); await page.click('text=How to play'); await look('help'); await page.click('[aria-label=Close]'); await page.click('[aria-label=Menu]'); await page.click('text=Save code'); await look('code');
+  for (const S of events) { await open(S); await look('event waiting'); await page.click('text=Waiting for your answer'); await look(`event ${S.event.id}`); }
+}));
+{ // The page zoomed to 150% on a common phone: whatever can be pressed can still be reached.
+  const page = await browser.newPage({ viewport: { width: 262, height: 440 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), open = opener(page); await page.route('**/sw.js', r => r.abort()); await page.goto('http://localhost:4555/');
+  for (const n of ['fresh', 'mid', 'doors', 'fight', 'bind', 'done', 'report', 'final']) { await open(states[n]); for (const l of await page.evaluate(() => { const root = document.querySelector('.veil') || document.getElementById('app'); return [...root.querySelectorAll('button:not([disabled])')].filter(b => !b.matches('.veil') && !b.closest('.sr')).filter(b => { b.scrollIntoView({ block: 'nearest' }); for (let a = b.parentElement; a; a = a.parentElement) if (!/auto|scroll/.test(getComputedStyle(a).overflowY)) a.scrollTop = 0; /* a finger can't scroll those */ const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !t || !b.contains(t); }).map(b => (b.innerText || b.getAttribute('aria-label')).replace(/\s+/g, ' ').slice(0, 30)); })) note(found, `out of reach when zoomed: ${l}`, n); }
+}
+await browser.close(); server.close();
+process.exit(report(found));

@@ -1,0 +1,3 @@
+// Written by art/make.py: where each tile sits in img/map.webp.
+export const CELL_W = 240, CELL_H = 320, ACROSS = 11;
+export const TILES = ['archive-1', 'archive-2', 'archive-3', 'forest-1', 'forest-2', 'forest-3', 'forest-clear', 'fort', 'gate-high', 'gate-last', 'gate-low', 'gate-mid', 'hall', 'hill-1', 'hill-2', 'hill-3', 'hill-clear', 'market-1', 'market-2', 'market-3', 'marsh-1', 'marsh-2', 'marsh-3', 'marsh-clear', 'plain-1', 'plain-2', 'plain-3', 'plain-clear', 'ruin-1', 'ruin-2', 'ruin-3', 'ruin-clear', 'shrine-1', 'shrine-2', 'shrine-3', 'tower-1', 'tower-2', 'tower-3', 'wreck-1', 'wreck-2', 'wreck-clear', 'yard-1', 'yard-2', 'yard-3'];
