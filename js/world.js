@@ -66,7 +66,7 @@ export const gateLevel = day => GATE_PACE[0] + day * GATE_PACE[1];
 export function openGate(S, t, lv, sp, days) {
   lv = Math.max(1, Math.round(lv));
   t.gate = { rank: rankOf(lv), lv, sp: sp || pick(S, SPECIES_KEYS), days: days ?? 5 + int(S, 0, 2) };
-  if (lv > 3 && chance(S, 0.4)) t.gate.twist = pick(S, Object.keys(TWISTS));
+  if (lv > 3 && t.owner !== 0 && chance(S, 0.4)) t.gate.twist = pick(S, Object.keys(TWISTS)); // on your own land its price is enough to think about
   if (t.owner === 0 && has(S, 'wardens')) t.gate.days += 2;
   return t.gate;
 }
@@ -77,6 +77,9 @@ export function canReach(S, t) {
   const r = rivalOf(S, t.owner);
   return !!r && (r.stance === 'pact' || r.stance === 'ally');
 }
+// Land you have only just taken stays quiet for three nights.
+const settled = (S, t) => t.owner !== 0 || !(S.day - t.since <= 3);
+const opened = (S, t) => ({ k: 'gate', i: t.i, s: t.owner === 0 ? `${RANKS[t.gate.rank]}-rank gate opened on your land at ${t.name}. The region gives you nothing until it is closed.` : `${RANKS[t.gate.rank]}-rank gate opened at ${t.name}.` });
 function spawnGates(S, news) {
   const open = S.map.filter(t => t.gate && !t.gate.story).length;
   // There is always a gate within reach that suits the hunter, so nobody gets stuck.
@@ -84,28 +87,28 @@ function spawnGates(S, news) {
   for (let k = suited; k < 2; k++) {
     const near = S.map.filter(t => t.land && !t.gate && !t.hall && t.i !== S.finale?.tile && (t.owner === 0 || (t.owner === -1 && touches(S, t))));
     if (!near.length) break;
-    const t = pick(S, near), g = openGate(S, t, Math.min(L, gateLevel(S.day)) + int(S, -2, 1));
-    news.push({ k: 'gate', i: t.i, s: `${RANKS[g.rank]}-rank gate opened at ${t.name}.` });
+    const calm = near.filter(t => settled(S, t)), t = pick(S, calm.length ? calm : near); openGate(S, t, Math.min(L, gateLevel(S.day)) + int(S, -2, 1));
+    news.push(opened(S, t));
   }
   let n = open < 3 ? 2 : open < 7 ? 1 : 0;
   if (open < 7 && chance(S, S.level === 'hard' ? 0.55 : 0.35)) n++;
   for (; n > 0; n--) {
-    const free = S.map.filter(t => t.land && !t.gate && !t.hall && t.i !== S.finale?.tile && !S.rivals.some(r => r.seat === t.i && r.id === t.owner));
+    const free = S.map.filter(t => t.land && !t.gate && !t.hall && settled(S, t) && t.i !== S.finale?.tile && !S.rivals.some(r => r.seat === t.i && r.id === t.owner));
     const close = free.filter(t => t.owner === 0 || touches(S, t));
     const t = close.length && chance(S, 0.62) ? pick(S, close) : free.length ? pick(S, free) : null;
     if (!t) return;
     const surge = chance(S, 0.09) ? 6 : 0;
-    const g = openGate(S, t, gateLevel(S.day) + int(S, -4, 3) + surge);
-    if (t.owner === 0 || touches(S, t)) news.push({ k: 'gate', i: t.i, s: `${RANKS[g.rank]}-rank gate opened at ${t.name}.` });
+    openGate(S, t, gateLevel(S.day) + int(S, -4, 3) + surge);
+    if (t.owner === 0 || touches(S, t)) news.push(opened(S, t));
   }
 }
+// Only a gate you could have closed raises Dread. The first time, it is said what that is.
 function burst(S, t, news) {
-  const mine = t.owner === 0, r = rivalOf(S, t.owner);
-  t.gate = null; t.ruin = true; t.b = null; t.owner = -1;
-  S.dread += mine ? 2 : 1;
-  if (mine) { t.guard = null; news.push({ k: 'bad', i: t.i, s: `The gate at ${t.name} burst. You lost the region and Dread rose by 2.` }); }
-  else if (r) { r.power = Math.max(3, r.power - 1); news.push({ k: 'dread', i: t.i, s: `A gate burst on ${GUILDS[r.key].name} land at ${t.name}. Dread rose by 1.` }); }
-  else news.push({ k: 'dread', i: t.i, s: `The gate at ${t.name} burst in the wilds. Dread rose by 1.` });
+  const mine = t.owner === 0, r = rivalOf(S, t.owner), n = mine ? 2 : canReach(S, t) ? 1 : 0, rose = n ? ` Dread rose by ${n}${S.dread ? '' : ', and Dread makes the Dusk Sovereign stronger'}.` : '';
+  t.gate = null; t.ruin = true; t.b = null; t.owner = -1; S.dread += n;
+  if (mine) { t.guard = null; news.push({ k: 'bad', i: t.i, s: `The gate at ${t.name} burst. You lost the region.${rose}` }); }
+  else if (r) { r.power = Math.max(3, r.power - 1); news.push({ k: n ? 'dread' : 'gate', i: t.i, s: `A gate burst on ${GUILDS[r.key].name} land at ${t.name}.${rose || ' They are weaker for it.'}` }); }
+  else if (n) news.push({ k: 'dread', i: t.i, s: `The gate at ${t.name} burst in the wilds.${rose}` });
 }
 
 /* ---------- sending shadows ---------- */
@@ -141,16 +144,12 @@ export function buildingValue(t) {
 }
 // What the land itself gives in a day, before buildings.
 export const yieldOf = (S, t) => { const y = TERRAIN[t.terrain]; return { gold: y.gold + (has(S, 'roads') ? 3 : 0), ess: y.ess, ins: y.ins }; };
+// The same with whatever is built there.
+export function worth(S, t) { const y = yieldOf(S, t), k = { market: 'gold', shrine: 'ess', archive: 'ins' }[t.b?.type]; if (k) y[k] += buildingValue(t); return y; }
 export const stops = t => !!t.gate && !t.gate.story; // an open gate stops work in the region, unless it is waiting for you
 export function income(S) {
   const out = { gold: 14, ess: 2, ins: 4 };
-  for (const t of owned(S)) {
-    if (stops(t)) continue;
-    const y = yieldOf(S, t), v = buildingValue(t);
-    out.gold += y.gold + (t.b?.type === 'market' ? v : 0);
-    out.ess += y.ess + (t.b?.type === 'shrine' ? v : 0);
-    out.ins += y.ins + (t.b?.type === 'archive' ? v : 0);
-  }
+  for (const t of owned(S)) if (!stops(t)) { const y = worth(S, t); for (const k in out) out[k] += y[k]; }
   for (const r of S.rivals) if (r.stance === 'pact' || r.stance === 'ally') { const p = pactIncome(S, r); out.gold += p.gold; out.ins += p.ins; }
   return out;
 }
@@ -216,11 +215,12 @@ function rivalDay(S, r, news) {
 
 /* ---------- a day passes ---------- */
 
+export const raidsADay = S => 2 + (has(S, 'march') ? 1 : 0);
 export function nextDay(S) {
   const news = [], got = income(S);
   S.day++;
   S.gold += got.gold; S.ess += got.ess;
-  S.raids = 2 + (has(S, 'march') ? 1 : 0);
+  S.raids = raidsADay(S);
   comeHome(S, news);
   for (const t of S.map) if (t.gate && !t.gate.story && --t.gate.days <= 0) {
     // rivals get one last chance at their own gates

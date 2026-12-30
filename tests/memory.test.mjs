@@ -106,7 +106,7 @@ test('yesterday is only ever yesterday', () => {
 });
 
 test('a story boss is no first shadow: it has its name already', () => {
-  const S = newGame(4); staged(S, 'warden-opens', 7); S.story.done = S.story.done.filter(id => id !== 'first'); read(S); S.raids = 3; S.hunter.lv = 20; const near = S.map.find(t => t.gate?.first); ok(S, { type: 'gate', i: gateOf(S, 'warden').i }); sweep(S, true); assert.equal(S.shadows.length, 1); assert.equal(S.story.at, null); ok(S, { type: 'finish' }); assert.equal(S.story.at?.id, 'warden-shut'); read(S);
+  const S = newGame(4); staged(S, 'warden-opens', 7); S.story.done = S.story.done.filter(id => id !== 'first'); read(S); S.raids = 3; S.hunter.lv = 20; const near = S.map.find(t => t.gate?.first); ok(S, { type: 'gate', i: gateOf(S, 'warden').i }); sweep(S, true); assert.equal(S.shadows.length, 1); assert.equal(S.story.at?.id, 'warden-shut'); read(S); ok(S, { type: 'finish' }); assert.equal(S.story.at, null);
   while (S.story.at) read(S); ok(S, { type: 'gate', i: near.i }); sweep(S, true); assert.equal(S.story.at?.id, 'first', 'the next one asks');
 });
 

@@ -1,7 +1,8 @@
 // The whole game as one JSON state and one function, act(state, action).
-import { SPECIES, GUILDS, SKILLS, TECH, TECH_COST, TERRAIN, BUILDINGS, QUESTS, LEVELS, EVOLVE_LEVEL, EVOLVE_COST, STATS, GEAR, TEMPER_COST, gearCost, absorbCost, LAST_DAY, rankOf } from './data.js';
+import { SPECIES, GUILDS, SKILLS, TECH, TECH_COST, TERRAIN, BUILDINGS, QUESTS, LEVELS, EVOLVE_LEVEL, EVOLVE_COST, STATS, GEAR, TEMPER_COST, gearCost, absorbCost, studyCost, FINAL_DAY, LAST_DAY, rankOf } from './data.js';
+export { studyCost };
 import { int, pick, chance, shuffle } from './rng.js';
-import { xpNeed, levelUp, bump, shadowName } from './battle.js';
+import { xpNeed, levelUp, bump, shadowName, kindName } from './battle.js';
 import * as W from './world.js';
 import * as R from './raid.js';
 import { EVENTS, morning, answer } from './events.js';
@@ -27,8 +28,10 @@ export function newGame(seed, level = 'standard') {
   return S;
 }
 
+// Nobody is told to claim or build where there is nothing left to claim or build.
+const room = S => S.map.some(t => t.land && !t.gate && (t.owner === 0 ? (t.b?.lv || 0) < 3 : t.owner === -1 && t.i !== S.finale?.tile && W.touches(S, t)));
 function newQuests(S) {
-  const ids = shuffle(S, Object.keys(QUESTS)).slice(0, 3);
+  const ids = shuffle(S, Object.keys(QUESTS)).filter(id => id !== 'land' || room(S)).slice(0, 3);
   S.quests = { list: ids.map(id => ({ id, n: 0 })), paid: false };
 }
 export const questsDone = S => S.quests.list.every(q => q.n >= QUESTS[q.id].n);
@@ -83,7 +86,7 @@ const HOME = {
     need(W.touches(S, t), 'Too far from your land.');
     need(!t.gate && S.finale?.tile !== t.i, 'Clear the gate first.');
     pay(S, 'gold', W.claimCost(S, t));
-    t.owner = 0; t.ruin = false; bump(S, 'land');
+    t.owner = 0; t.ruin = false; t.since = S.day; bump(S, 'land');
   },
   build(S, a) {
     const t = S.map[a.i];
@@ -159,8 +162,8 @@ const HOME = {
     const sh = shadow(S, a.id);
     need(sh.form < 2, 'Already in its final form.');
     need(sh.lv >= evolveLevel(S, sh), `Needs level ${evolveLevel(S, sh)}.`);
-    pay(S, 'ess', evolveCost(S, sh)); sh.form++;
-    ev.push({ t: 'evolve', id: sh.id });
+    const old = kindName(sh); pay(S, 'ess', evolveCost(S, sh)); sh.form++; const now = kindName(sh);
+    ev.push({ t: 'toast', s: sh.name ? `${sh.name} is ${/^[AEIOU]/.test(now) ? 'an' : 'a'} ${now} now` : `${old} became ${now}` });
   },
   train(S, a) {
     const sh = shadow(S, a.id);
@@ -170,6 +173,7 @@ const HOME = {
   temper(S, a) { const sh = shadow(S, a.id); need(sh.mettle < 5, 'It has every star.'); pay(S, 'ess', TEMPER_COST[sh.mettle - 1]); sh.mettle++; },
   gear(S, a) { need(GEAR[a.k], 'No such gear.'); pay(S, 'gold', gearCost(S.hunter.gear[a.k])); S.hunter.gear[a.k]++; },
   absorb(S) { pay(S, 'ess', absorbCost(S.hunter.fed)); S.hunter.fed++; S.hunter.points++; },
+  study(S) { need(Object.keys(TECH).every(k => has(S, k)), 'There is still something to research.'); const n = S.hunter.read || 0; need(S.tech.bank >= studyCost(n), 'Not enough insight.'); S.tech.bank -= studyCost(n); S.hunter.read = n + 1; S.hunter.points++; },
   answer(S, a, ev) { need(S.event, 'Nobody is asking.'); const s = answer(S, a.k); need(s, 'You cannot do that right now.'); if (s !== 'Nothing changes') ev.push({ t: 'toast', s }); },
   release(S, a, ev) { freeShadow(S, a.id, ev); },
   name(S, a) { const sh = shadow(S, a.id), n = cleanName(a.s); if (n) sh.name = n; else delete sh.name; },
@@ -188,7 +192,7 @@ const HOME = {
     S.report = { day: S.day, got, news };
     research(S, ev);
     if (dueToday(S)) { S.event = null; S.story.saw = {}; } // tomorrow it is too late to speak of yesterday
-    else { morning(S); const say = whisper(S, S.dread > dread); if (say) S.report.say = say; }
+    else { if (S.day === FINAL_DAY) S.event = null; else morning(S); const say = whisper(S, S.dread > dread); if (say) S.report.say = say; }
     if (S.day > LAST_DAY && !S.over) S.over = 'lost';
   },
   closeReport(S) { S.report = null; },
@@ -213,17 +217,19 @@ const RAID = {
   front: (S, a) => { const u = S.raid.party[a.k]; need(S.raid.phase === 'doors' && u?.hp > 0, 'They cannot lead right now.'); S.raid.lead = a.k; return { ev: [] }; },
   bind: (S, a) => { need(S.raid.phase === 'bind', 'Nothing to bind.'); return R.tryBind(S, a.boost); },
   leave: S => { need(S.raid.phase === 'bind', 'Nothing to leave.'); S.raid.phase = 'done'; return { ev: [] }; },
-  release: (S, a) => { need(S.raid.phase === 'bind', 'Not during a raid.'); need(!S.party.includes(a.id) || S.shadows.length > 1, 'Keep at least one.'); const ev = []; freeShadow(S, a.id, ev); return { ev }; },
+  release: (S, a) => { need(S.raid.phase === 'bind' && S.raid.bind.up, 'Not during a raid.'); need(!shadow(S, a.id).from, 'That makes no room.'); const ev = []; freeShadow(S, a.id, ev); if (S.shadows.length < R.cap(S)) R.join(S); return { ev }; },
   retreat: S => { need(S.raid.phase === 'doors' || S.raid.phase === 'battle', 'The raid is over.'); return R.retreat(S); },
   finish: S => { need(S.raid.phase === 'done', 'The raid is not over.'); S.raid = null; return { ev: [] }; },
 };
+// After the end: to the last choice, or to the last day if you ran out of them.
+function goBack(S) { if (S.over === 'won') R.backToChair(S); else Object.assign(S, { over: null, day: LAST_DAY, raids: W.raidsADay(S), report: null, event: null }); }
 const fightOnly = (S, a) => { need(S.raid.phase === 'battle', 'No fight right now.'); return R.raidAct(S, a); };
 
 // Changes S. Returns {ev: [...]} or {err: 'message'}; on an error nothing has changed.
 export function act(S, a) {
   try {
     const ev = [];
-    if (S.over && !S.raid) return { err: 'This campaign is over.' };
+    if (S.over && !S.raid && a.type !== 'back') return { err: 'This campaign is over.' };
     if (S.story.at) {
       need(TALK[a.type], 'Hear them out first.');
       TALK[a.type](S, a, ev);
@@ -233,7 +239,8 @@ export function act(S, a) {
       if (out.err) return out;
       ev.push(...out.ev);
       research(S, ev);
-    } else {
+    } else if (S.over) goBack(S);
+    else {
       need(HOME[a.type], 'Not possible right now.');
       HOME[a.type](S, a, ev);
     }
@@ -278,7 +285,7 @@ export function validSave(S) {
       && all(S.quests.list, q => QUESTS[q.id] && nums(q, 'n')) && Array.isArray(S.seen) && Array.isArray(S.heard) && (!S.event || EVENTS[S.event.id]) && (!S.finale || S.map[S.finale.tile]) && nums(S.stats, 'raids', 'bound', 'best') && S.stats.gates.length === 6;
     if (!good) return null;
     const here = id => S.shadows.some(s => s.id === id);
-    S.party = S.party.filter(here);
+    S.party = S.party.filter(here); if ('read' in S.hunter && !(S.hunter.read >= 0)) delete S.hunter.read;
     for (const t of S.map) { if (t.guard != null && !here(t.guard)) t.guard = null; if (t.gate?.sent) t.gate.sent = t.gate.sent.filter(here); }
     mendStory(S);
     return S;

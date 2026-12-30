@@ -1,6 +1,6 @@
 // The raid screens and the playback of battle events.
 import { SPECIES, ELEMENTS, SKILLS, TWISTS, LAST_DAY } from './data.js';
-import { movesOf, enemyMove, expected, held, matchup, manaMax, shadowName, kindName, staggers, nextCoat, TOLL, COUNT } from './battle.js';
+import { movesOf, enemyMove, expected, skillBlow, held, matchup, manaMax, shadowName, kindName, staggers, nextCoat, TOLL, COUNT } from './battle.js';
 import { bindChance, boostCost, cap, storyPic } from './raid.js';
 import { formFor } from './world.js';
 import { GATES } from './script.js';
@@ -13,8 +13,9 @@ import { sound } from './sound.js';
 const EYES = { hound: .23, crow: .32, serpent: .33, bat: .35, stag: .37, golem: .37, angler: .43, spider: .43, hunter: .44, briar: .47, jelly: .48, duelist: .49, candle: .51 };
 export const foeImg = u => u.crown ? img('sovereign', 0, u.el) : u.pic ? pic(u.pic) : img(u.sp, u.form);
 const unitImg = (S, u) => u.ref === 'hunter' ? heroImg(S) : img(u.sp, u.form, 'shadow', true);
-const STATES = [['burn', 'Burning'], ['weak', 'Weak'], ['sunder', 'Sundered'], ['rally', 'Emboldened'], ['open', 'Staggered'], ['stun', 'Stunned'], ['dodge', 'Will dodge']];
-const states = u => `${u.rage ? '<span class="bad">Cornered</span>' : ''}${STATES.filter(([k]) => u.st[k] && !(k === 'stun' && u.st.open)).map(([, n]) => `<span>${n}</span>`).join('')}`;
+const STATES = [['burn', 'Burning'], ['weak', 'Weak'], ['sunder', 'Sundered'], ['rally', 'Emboldened'], ['stun', 'Stunned'], ['dodge', 'Will dodge']];
+// Staggered: it is going to lose its move. Off balance: it has lost that already, and still takes half again as much.
+const states = u => `${u.rage ? '<span class="bad">Cornered</span>' : ''}${u.st.open ? `<span>${u.st.stun ? 'Staggered' : 'Off balance'}</span>` : ''}${STATES.filter(([k]) => u.st[k] && !(k === 'stun' && u.st.open)).map(([, n]) => `<span>${n}</span>`).join('')}`;
 
 const pct = n => Math.round(n * 100);
 // How this one fights, for as long as it fights that way.
@@ -25,7 +26,7 @@ const TRICK = {
 const trick = (u, front) => { const s = u.trick && TRICK[u.trick](u, front); return s ? `<span class="trick">${s}</span>` : ''; };
 const poise = u => u.pips ? `<span class="poise" role="img" aria-label="Balance ${u.pip} of ${u.pips}">${Array.from({ length: u.pips }, (_, k) => `<i class="${k < u.pip ? 'on' : ''}"></i>`).join('')}</span>` : '';
 export function plate(u, foe, front) {
-  return `<div class="row spread" style="gap:6px"><span class="n">${esc(u.name)}</span><span class="n">${u.lv}</span></div><div class="row small" style="gap:6px">${dot(u.el)}<span style="flex:1">${u.el ? ELEMENTS[u.el].name : 'Hunter'}</span>${poise(u)}<span class="hpn">${u.hp}${foe ? '' : `/${u.max}`}</span></div>${bar(u.hp, u.max, hpCol(u.hp / u.max), u.st.shield)}<div class="st">${u.crown ? `<span class="bad">${u.crown} crown${u.crown > 1 ? 's' : ''} left</span>` : ''}${trick(u, front)}${states(u)}</div>`;
+  return `<div class="row spread" style="gap:6px"><span class="n">${esc(u.name)}</span><span class="n">${u.lv}</span></div><div class="row small" style="gap:6px">${dot(u.el)}<span style="flex:1">${u.el ? ELEMENTS[u.el].name : 'Hunter'}</span>${poise(u)}<span class="hpn">${u.hp}${foe ? '' : `/${u.max}`}</span></div>${bar(u.hp, u.max, hpCol(u.hp / u.max), u.st.shield, u.hold ? '<u class="half"></u>' : '')}<div class="st">${u.crown ? `<span class="bad">${u.crown} crown${u.crown > 1 ? 's' : ''} left</span>` : ''}${u.hold ? '<span>Holds at half health</span>' : ''}${trick(u, front)}${states(u)}</div>`;
 }
 function intentText(S, B) {
   const e = B.enemy, p = B.party[B.lead];
@@ -38,7 +39,7 @@ function intentText(S, B) {
   const m = enemyMove(e, B.intent), n = Math.round(expected(S, e, p, m)), k = matchup(S, m.el, p);
   return [`Next: ${m.name}, about ${n}${k > 1 ? ', strong' : k < 1 ? ', weak' : ''}`, B.intent === 'heavy' || n >= p.hp ? 'danger' : ''];
 }
-const raidbar = R => `<div class="raidbar"><div><span class="n">${esc(R.title)}</span><small class="mute">${R.phase === 'battle' || R.phase === 'doors' ? (R.idx >= R.rooms && (R.phase === 'doors' || ['boss', 'sovereign'].includes(R.battle?.enemy.kind)) ? 'Boss' : `Room ${Math.min(R.rooms, R.idx + (R.phase === 'doors' ? 1 : 0))} of ${R.rooms}`) : ''}</small></div>${R.phase === 'doors' || R.phase === 'battle' ? btn({ ui: 'sheet', type: 'retreat' }, 'Leave', 'plain') : '<span style="height:44px"></span>'}</div>`;
+const raidbar = (R, still) => `<div class="raidbar"><div><span class="n">${esc(R.title)}</span><small class="mute">${R.phase === 'battle' || R.phase === 'doors' ? (R.idx >= R.rooms && (R.phase === 'doors' || ['boss', 'sovereign'].includes(R.battle?.enemy.kind)) ? 'Boss' : `Room ${Math.min(R.rooms, R.idx + (R.phase === 'doors' ? 1 : 0))} of ${R.rooms}`) : ''}</small></div>${!still && (R.phase === 'doors' || R.phase === 'battle') ? btn({ ui: 'sheet', type: 'retreat' }, 'Leave', 'plain') : '<span style="height:44px"></span>'}</div>`;
 
 function bench(S, party, lead, swap) {
   return `<div class="bench">${party.map((u, k) => `<button class="${u.hp > 0 ? '' : 'down'}" aria-label="${esc(u.name)}, ${u.hp} of ${u.max} health" aria-pressed="${k === lead}" data-a='${JSON.stringify(swap(k))}' ${u.hp > 0 && k !== lead ? '' : 'disabled'}>${unitImg(S, u)}${dot(u.el)}${bar(u.hp, u.max, hpCol(u.hp / u.max))}</button>`).join('')}</div>`;
@@ -47,18 +48,26 @@ function bench(S, party, lead, swap) {
 export const setOf = R => R.story ? GATES[R.story].set : R.kind === 'final' ? 'final' : SPECIES[R.sp].el;
 export function raidView(S) {
   const R = S.raid;
-  return `<div class="raid">${place(setOf(R))}${raidbar(R)}${({ doors, battle, bind, done }[R.phase] || (() => ''))(S, R)}</div>`; // at the throne somebody is always talking
+  return `<div class="raid">${place(R.story && R.won && R.phase === 'done' ? 'hall' : setOf(R))}${raidbar(R)}${({ doors, battle, bind, done }[R.phase] || (() => ''))(S, R)}</div>`; // at the throne somebody is always talking
 }
 
+// Who is in the fight, how they are, and what the foe does next.
+function arena(S, R) {
+  const B = R.battle, p = R.party[B.lead], e = B.enemy, [say, cls] = intentText(S, B);
+  return `<div class="stage"><div id="foe" class="unit ${e.crown ? 'crown' : e.kind !== 'fight' ? 'big' : ''}" style="--eyes:${EYES[(e.pic || e.sp).split('-')[0]] || 1}">${foeImg(e)}</div>${p.ref === 'hunter' ? '' : `<div id="you" class="unit">${heroImg(S)}</div>`}<div id="lead" class="unit" ${p.hp > 0 ? '' : 'style="visibility:hidden"'}>${unitImg(S, p)}</div><div id="foeinfo"><div id="foeplate" class="plate">${plate(e, true, p)}</div><div id="intent" class="${cls}">${say}</div></div><div id="leadplate" class="plate">${plate(p)}</div></div>`;
+}
+// The same while somebody talks about it.
+export const watched = S => `<div class="raid" data-who="fight" aria-hidden="true">${place(setOf(S.raid))}${raidbar(S.raid, true)}${arena(S, S.raid)}</div>`;
 function battle(S, R) {
-  const B = R.battle, p = R.party[B.lead], e = B.enemy, [say, cls] = intentText(S, B), choose = B.phase === 'replace';
-  const moves = movesOf(p).map(m => {
-    const n = Math.round(expected(S, p, e, m) * (S.raid.twist === 'dark' ? 1 : held(B, m))), k = matchup(S, m.el, e), cd = p.cd[m.id], kill = n >= e.hp + e.st.shield;
+  const B = R.battle, p = R.party[B.lead], e = B.enemy, choose = B.phase === 'replace', out = p.st.stun, who = p.ref === 'hunter' ? 'You are' : `${esc(p.name)} is`;
+  const moves = out ? `<button class="lost" data-a='{"type":"move","id":"strike"}'>Lose this turn<small>${who} stunned. You can still use a skill${R.party.some((u, k) => u.hp > 0 && k !== B.lead) ? ' or swap' : ''}.</small></button>` : movesOf(p).map(m => {
+    const n = Math.round(expected(S, p, e, m) * (S.raid.twist === 'dark' ? 1 : held(B, m))), k = matchup(S, m.el, e), cd = p.cd[m.id], kill = n >= e.hp + e.st.shield && !e.hold;
     return `<button data-a='{"type":"move","id":"${m.id}"}' style="--c:${m.id === 'guard' ? '#8fb4e8' : elColor(m.el)}" class="${m.id !== 'guard' && kill && !cd && !m.locked ? 'go' : ''}" ${m.locked || cd ? 'disabled' : ''}><span class="top"><span class="row" style="gap:6px">${m.id === 'guard' ? icon('shield') : dot(m.el)}${m.name}</span>${m.power && !m.locked && !cd ? `<span>${n}</span>` : ''}</span><small>${m.locked ? 'Evolve to unlock' : cd ? `Ready in ${cd} round${cd > 1 ? 's' : ''}` : m.power && staggers(S, e, m) ? '<span class="good">Strong. Staggers it.</span>' : `${k > 1 ? '<span class="good">Strong.</span> ' : k < 1 ? '<span class="weak">Weak.</span> ' : ''}${m.text}`}</small></button>`;
   }).join('');
-  return `<div class="stage"><div id="foe" class="unit ${e.crown ? 'crown' : e.kind !== 'fight' ? 'big' : ''}" style="--eyes:${EYES[(e.pic || e.sp).split('-')[0]] || 1}">${foeImg(e)}</div>${p.ref === 'hunter' ? '' : `<div id="you" class="unit">${heroImg(S)}</div>`}<div id="lead" class="unit" ${p.hp > 0 ? '' : 'style="visibility:hidden"'}>${unitImg(S, p)}</div><div id="foeinfo"><div id="foeplate" class="plate">${plate(e, true, p)}</div><div id="intent" class="${cls}">${say}</div></div><div id="leadplate" class="plate">${plate(p)}</div></div>
-  <div class="log" id="log" aria-live="polite">${choose ? `${esc(p.name)} has fallen. Who steps in?` : e.keeper && B.round === 1 ? `${esc(e.keeper)} sends in ${esc(e.name)}.` : p.ref === 'hunter' && R.party.length > 1 && R.party.some(u => u.ref !== 'hunter' && u.hp > 0) ? 'You are in front. If you fall, the raid ends.' : `What will ${p.ref === 'hunter' ? 'you' : esc(p.name)} do?`}</div>
-  <div class="controls" id="controls">${choose ? '' : `<div class="moves">${moves}</div><div class="skills"><span class="mana"><span class="row" style="gap:4px">${icon('mana')}${B.mana}/${manaMax(S)}</span></span>${S.hunter.skills.map(k => btn({ type: 'cast', id: k }, SKILLS[k].name, 'cold', B.skillUsed || B.mana < SKILLS[k].cost || (k === 'rise' && (R.riseUsed || !R.party.some(u => u.hp <= 0))), B.skillUsed ? 'One each round' : `${SKILLS[k].cost} mana`).replace('<button', `<button title="${SKILLS[k].text}"`)).join('')}</div>`}${bench(S, R.party, choose ? -1 : B.lead, k => ({ type: 'swap', k }))}</div>`;
+  const blow = k => B.skillUsed ? 0 : Math.round(skillBlow(S, B, k));
+  return `${arena(S, R)}
+  <div class="log" id="log" aria-live="polite">${choose ? `${esc(p.name)} has fallen. Who steps in?` : e.keeper && B.round === 1 ? `${esc(e.keeper)} sends in ${esc(e.name)}.` : p.ref === 'hunter' && R.party.length > 1 && R.party.some(u => u.ref !== 'hunter' && u.hp > 0) ? 'You are in front. If you fall, the raid ends.' : out ? `${who} stunned, and cannot move this turn.` : `What will ${p.ref === 'hunter' ? 'you' : esc(p.name)} do?`}</div>
+  <div class="controls" id="controls">${choose ? '' : `<div class="moves">${moves}</div><div class="skills"><span class="mana"><span class="row" style="gap:4px">${icon('mana')}${B.mana}/${manaMax(S)}</span></span>${S.hunter.skills.map(k => btn({ type: 'cast', id: k }, `${SKILLS[k].name}${blow(k) ? ` <b>${blow(k)}</b>` : ''}`, 'cold', B.skillUsed || B.mana < SKILLS[k].cost || (k === 'rise' && (R.riseUsed || !R.party.some(u => u.hp <= 0))), B.skillUsed ? 'One each round' : `${SKILLS[k].cost} mana`).replace('<button', `<button title="${SKILLS[k].text}"`)).join('')}</div>`}${bench(S, R.party, choose ? -1 : B.lead, k => ({ type: 'swap', k }))}</div>`;
 }
 
 const DOOR = { spring: ['spring', 'Spring', 'Heal 40%, refill mana', '#58e6c8'], cache: ['cache', 'Cache', 'Gold or insight', '#f0c67a'] };
@@ -70,10 +79,10 @@ function doors(S, R) {
 }
 
 function bind(S, R) {
-  const b = R.bind, names = SPECIES[b.sp].names, was = formFor(R.lv), fell = b.name ? GATES[R.story].boss : names[was], full = !b.name && S.shadows.length >= cap(S), odds = bindChance(S, false), more = bindChance(S, true), pct = p => `${Math.round(p * 100)}%`;
-  return `<div class="stage"><div id="prize" class="fell">${b.pic ? pic(b.pic) : img(b.sp, was)}</div></div><div class="log" id="log">${b.tries === 3 ? b.open ? `${fell} fell off balance, so its shadow is easier to raise.` : `${fell} has fallen. Its shadow is still here.` : 'It stirs, and lies still. Tell it again.'}</div>
-  <div class="controls" id="controls"><div class="row spread"><div><h2>${b.name || names[b.form]}</h2>${b.name ? `<small class="mute">${names[b.form]}</small>` : was > b.form ? '<small class="mute">It rises one form weaker. Evolve it back.</small>' : ''}<div class="row" style="gap:8px;margin-top:4px">${elTag(SPECIES[b.sp].el)}<span class="small">Level ${b.lv}</span><span class="stars">${icon('star').repeat(b.mettle)}</span></div></div>${b.name ? '' : `<span class="tries" role="img" aria-label="${b.tries} ${b.tries === 1 ? 'try' : 'tries'} left">${[0, 1, 2].map(k => `<i class="${k < b.tries ? 'on' : ''}"></i>`).join('')}</span>`}</div>
-  ${full ? `<p class="small bad">You can hold ${cap(S)} shadows. Release one to make room, or leave this one.</p><div class="skills">${[...S.shadows].sort((x, y) => x.lv - y.lv).map(sh => btn({ ui: 'sheet', type: 'release', id: sh.id }, esc(shadowName(sh)), '', false, `Level ${sh.lv}, +${releaseGain(sh)} essence${S.party.includes(sh.id) ? ', in party' : ''}`)).join('')}</div>` : `${btn({ type: 'bind', boost: false }, `Tell it to get up${odds < 1 ? `, ${pct(odds)}` : ''}`, 'cold', false, odds < 1 ? '' : 'It will.')}${more > odds ? btn({ type: 'bind', boost: true }, `Pour in essence first, ${pct(more)}`, '', S.ess < boostCost(S), `${boostCost(S)} of your ${S.ess} essence`) : ''}`}${btn({ ui: 'sheet', type: 'leave' }, 'Let it go')}</div>`;
+  const b = R.bind, names = SPECIES[b.sp].names, was = formFor(R.lv), fell = b.name ? GATES[R.story].boss : names[was], full = !b.name && S.shadows.length >= cap(S), up = b.up, odds = bindChance(S, false), more = bindChance(S, true), pct = p => `${Math.round(p * 100)}%`;
+  return `<div class="stage"><div id="prize" ${up ? '' : 'class="fell"'}>${up ? img(b.sp, b.form, 'shadow') : b.pic ? pic(b.pic) : img(b.sp, was)}</div></div><div class="log" id="log">${up ? 'It gets up, and looks for a place to stand.' : b.tries === 3 ? b.open ? `${fell} fell off balance, so its shadow is easier to raise.` : `${fell} has fallen. Its shadow is still here.` : 'It stirs, and lies still. Tell it again.'}</div>
+  <div class="controls" id="controls"><div class="row spread"><div><h2>${b.name || names[b.form]}</h2>${b.name ? `<small class="mute">${names[b.form]}</small>` : full && !up ? '<small>Your hall is full. If it gets up, somebody has to make room.</small>' : was > b.form ? '<small class="mute">It rises one form weaker. Evolve it back.</small>' : ''}<div class="row" style="gap:8px;margin-top:4px">${elTag(SPECIES[b.sp].el)}<span class="small">Level ${b.lv}</span><span class="stars">${icon('star').repeat(b.mettle)}</span></div></div>${b.name || up ? '' : `<span class="tries" role="img" aria-label="${b.tries} ${b.tries === 1 ? 'try' : 'tries'} left">${[0, 1, 2].map(k => `<i class="${k < b.tries ? 'on' : ''}"></i>`).join('')}</span>`}</div>
+  ${up ? `<p>Who makes room? You can hold ${cap(S)} shadows.</p><div class="skills">${S.shadows.filter(sh => !sh.from).sort((x, y) => x.lv - y.lv).map(sh => btn({ ui: 'sheet', type: 'release', id: sh.id }, esc(shadowName(sh)), '', false, `Level ${sh.lv}, +${releaseGain(sh)} essence${S.party.includes(sh.id) ? ', in party' : ''}`)).join('')}</div>` : `${btn({ type: 'bind', boost: false }, `Tell it to get up${odds < 1 ? `, ${pct(odds)}` : ''}`, 'cold', false, odds < 1 ? '' : 'It will.')}${more > odds ? btn({ type: 'bind', boost: true }, `Pour in essence first, ${pct(more)}`, '', S.ess < boostCost(S), `${boostCost(S)} of your ${S.ess} essence`) : ''}`}${btn({ ui: 'sheet', type: 'leave' }, 'Let it go')}</div>`;
 }
 
 function done(S, R) {
@@ -129,7 +138,7 @@ export async function play(S, was, ev, wait) {
     if (e.lead == null) return;
     const u = B.party[e.lead];
     if (e.lead !== B.lead) { B.lead = e.lead; const l = $('lead'); if (l) { l.innerHTML = unitImg(S, u); l.style.visibility = ''; } const y = $('you'); if (y) y.style.visibility = u.ref === 'hunter' ? 'hidden' : ''; }
-    u.hp = e.php; u.st.shield = e.pshield; B.enemy.hp = e.ehp; B.enemy.st.shield = e.eshield; if (e.pip != null) { B.enemy.pip = e.pip; B.enemy.st.open = e.open; }
+    u.hp = e.php; u.st.shield = e.pshield; B.enemy.hp = e.ehp; B.enemy.st.shield = e.eshield; if (e.pip != null) { B.enemy.pip = e.pip; B.enemy.st.open = e.open; B.enemy.st.stun = e.stun; }
     if ($('foeplate')) { $('foeplate').innerHTML = plate(B.enemy, true, u); $('leadplate').innerHTML = plate(u); }
   };
   const float = (side, text, cls = '') => {
@@ -164,6 +173,7 @@ export async function play(S, was, ev, wait) {
     else if (e.t === 'status') { paint(e); float(e.side === 'e' ? 'p' : 'e', e.s, 'word'); await wait(300); }
     else if (e.t === 'skill') { log(`You use ${e.name}`); sound('skill'); move($('you') || $('lead'), [{ transform: 'none' }, { transform: 'translate(30%,-20%)' }, { transform: 'none' }], 260); await wait(230); }
     else if (e.t === 'text' || e.t === 'wind') { log(e.s); paint(e); sound('warn'); await wait(560); }
+    else if (e.t === 'hold') { paint(e); log('The crown holds.'); float('p', 'Holds', 'word'); sound('guard'); flash('#8a35ff', 360); await wait(420); }
     else if (e.t === 'poise') { paint(e); log(`${B.enemy.name} sways.`); sound('crack'); move($('foe'), [{ transform: 'none' }, { transform: 'rotate(2.5deg)' }, { transform: 'rotate(-1.5deg)' }, { transform: 'none' }], 300); await wait(320); }
     else if (e.t === 'stagger') { // the moment the fight turns
       paint(e); log(`${e.name} staggers. Everything lands half again as hard.`); float('p', 'Staggered', 'open'); sound('stagger'); flash('#f0b04a', 520);

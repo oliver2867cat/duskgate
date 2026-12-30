@@ -70,7 +70,7 @@ test('every scene reads well whatever was decided, and a decision never changes 
 
 // Lets a day go by. Returns the scene that comes up in the morning.
 const night = S => { ok(S, { type: 'endDay' }); ok(S, { type: 'closeReport' }); return S.story.at?.id || null; };
-const shut = (S, key) => { const t = gateOf(S, key); assert.ok(t, `no gate for ${key}`); S.raids = Math.max(1, S.raids); ok(S, { type: 'gate', i: t.i }); sweep(S); ok(S, { type: 'finish' }); };
+const shut = (S, key) => { const t = gateOf(S, key); assert.ok(t, `no gate for ${key}`); S.raids = Math.max(1, S.raids); ok(S, { type: 'gate', i: t.i }); sweep(S); assert.equal(S.story.at?.id, `${key}-shut`, 'told while you still stand in it'); read(S); ok(S, { type: 'finish' }); };
 
 test('the story comes one morning at a time, in its own order, and waits for its gates', () => {
   const S = begun(6, 'story'), came = [];
@@ -80,7 +80,7 @@ test('the story comes one morning at a time, in its own order, and waits for its
     came.push([id, S.day]); read(S); assert.equal(S.story.at, null, 'one scene a morning');
     const key = Y.sceneOf(id).opens; if (!key || S.day > 40) continue;
     for (let n = 0; n < 2; n++) assert.equal(night(S), null, 'the story does not go on without you');
-    shut(S, key); assert.equal(S.story.at?.id, `${key}-shut`); read(S); assert.ok(!gateOf(S, key));
+    shut(S, key); assert.equal(S.story.at, null); assert.ok(!gateOf(S, key));
   }
   const due = SCENES.filter(s => s.day && s.day <= S.day).map(s => s.id); assert.deepEqual(came.map(c => c[0]), due.slice(0, came.length)); assert.ok(came.length >= 18, `${came.length} scenes`); assert.ok(['bag', 'call', 'flinch', 'row'].every(id => came.some(c => c[0] === id)));
   for (const [id, day] of came) assert.ok(day >= Y.sceneOf(id).day && day <= Y.sceneOf(id).day + 9, `${id} came on day ${day}`);
@@ -153,7 +153,7 @@ test('a chapter says its name when it begins for you, not for the list', () => {
 test('a campaign that joins late hears what matters in time, and leaves out what it can do without', () => {
   for (const [day, spare] of [[34, 0], [31, 1], [12, 3]]) {
     const S = begun(6, 'story'); Object.assign(S.story, { done: ['left', 'first'], late: true, last: day }); S.day = day; const came = [];
-    while (S.day < 49) { const id = night(S); if (!id) continue; if (!S.shadows.length) S.shadows.push(raised(S.nextId++, 9)); came.push(id); read(S); const key = Y.sceneOf(id).opens; if (key) { shut(S, key); read(S); } }
+    while (S.day < 49) { const id = night(S); if (!id) continue; if (!S.shadows.length) S.shadows.push(raised(S.nextId++, 9)); came.push(id); read(S); const key = Y.sceneOf(id).opens; if (key) shut(S, key); }
     const asides = SCENES.filter(s => s.aside).map(s => s.id), main = SCENES.filter(s => s.day && !s.aside).map(s => s.id), heard = came.filter(id => !asides.includes(id)); assert.ok(asides.length >= 2);
     assert.deepEqual(heard, spare ? main : main.slice(0, 15), `from day ${day}`); assert.equal(came.length - heard.length, spare, `${came}`); assert.deepEqual(came, SCENES.map(s => s.id).filter(id => came.includes(id)), 'in their own order');
   }

@@ -31,6 +31,9 @@ function due(S) {
   if (R) {
     if (R.kind === 'final') return R.phase === 'doors' ? (y.done.includes('understudy-shut') && fresh('row')) || fresh('supper') || fresh('enter') : R.phase === 'battle' ? R.battle.enemy.crown && (fresh(['ebbe', 'corrie', 'throne'][R.battle.enemy.crown - 1]) || (R.battle.enemy.crown === 3 && S.finale.met && fresh('again'))) : R.phase === 'throne' && fresh('end');
     if (R.story && R.phase === 'battle' && R.battle.enemy.kind === 'boss') return fresh(`${R.story}-door`);
+    if (R.story && R.phase === 'done' && R.won) return fresh(`${R.story}-shut`); // while you still stand in it
+    const e = R.battle?.phase === 'act' && !y.done.includes('warden-door') && R.battle.enemy; // the Door Warden teaches it for good
+    if (e?.pips) return (e.pip < e.pips && fresh('sway')) || (R.battle.intent === 'heavy' && R.twist !== 'dark' && !y.done.includes('sway') && fresh('swing'));
     return R.phase === 'done' && R.bound && !R.story && !fresh('left') && fresh('first'); // whoever stood in a gate of the story has a name already
   }
   if (S.report || S.over) return null;
@@ -142,7 +145,8 @@ export function whisper(S, burst) {
 const gist = (S, id) => { const s = sceneOf(id); return s.gist?.(context(S, s)); };
 // One line for coming back after a break: the gate of the story that waits for you, or else the last thing that was told.
 export function recap(S) {
-  const y = S.story, open = Object.keys(y.where).find(k => !y.shut.includes(k)), id = open ? `${open}-opens` : [...y.done].reverse().find(id => sceneOf(id).gist);
+  const y = S.story, won = y.shut.find(k => !y.done.includes(`${k}-shut`)); if (won) return GATES[won].won;
+  const open = Object.keys(y.where).find(k => !y.shut.includes(k)), id = open ? `${open}-opens` : [...y.done].reverse().find(id => sceneOf(id).gist);
   return id ? gist(S, id) : '';
 }
 export function journal(S) {

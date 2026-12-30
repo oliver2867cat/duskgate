@@ -7,7 +7,7 @@ import * as Y from '../js/story.js';
 import * as D from '../js/data.js';
 import { beginRaid, storyFoe } from '../js/raid.js';
 import { startBattle } from '../js/battle.js';
-import { newGame, staged, read, sweep, gateOf } from './stage.mjs';
+import { newGame, staged, read, sweep, gateOf, LESSONS } from './stage.mjs';
 import { C, R, U } from './see.mjs';
 import { PHONES, EYES, fit, note, report } from './fit.mjs';
 
@@ -39,7 +39,7 @@ for (const key in GATES) {
 }
 // Everything that can be a boss, full grown, with a word about its next move that is as long as it gets.
 { const S = full(); staged(S, 'bell-opens', 30, {}); read(S); S.raids = 3; act(S, { type: 'gate', i: gateOf(S, 'bell').i }); S.story.at = null; S.raid.idx = S.raid.rooms; S.raid.doors = null; act(S, { type: 'door', k: 0 }); S.story.at = null; const e = S.raid.battle.enemy; for (const k of ['trick', 'pic', 'count', 'beat']) delete e[k];
-  for (const [sp, d] of Object.entries(D.SPECIES)) for (const intent of ['elem', 'wind']) { Object.assign(e, { sp, form: 2, name: d.names[2], el: d.el }); S.raid.battle.intent = intent; put(`${sp} boss`, R.raidView(S)); } }
+  for (const [sp, d] of Object.entries(D.SPECIES)) for (const intent of ['elem', 'wind']) { Object.assign(e, { sp, form: 2, name: d.names[2], el: d.el }); S.raid.battle.intent = intent; put(`${sp} boss`, R.raidView(S)); for (const id of LESSONS) { Y.begin(S, id); hear(`${sp} explained`, S); } S.story.at = null; } }
 const F = full(); F.story.done = SCENES.map(s => s.id).filter(id => id !== 'end'); F.story.did = { you: LONG, called: 'Bartholomew X', ...DID[0] }; F.day = 52; F.finale = { tile: F.map.find(t => t.land && t.owner === -1).i, tries: 1 }; F.map[F.finale.tile].gate = null; F.story.shut = Object.keys(GATES);
 put('story sheet', sheet(F, { type: 'story' })); put('last gate', map(F, F.finale.tile)); put('last gate sheet', sheet(F, { type: 'last' })); { const G = structuredClone(F); G.rivals.forEach(r => r.stance = 'ally'); put('last gate, all allied', sheet(G, { type: 'last' })); G.shadows.forEach((s, k) => s.name ||= `Name ${k}`); G.story.done = G.story.done.filter(id => id !== 'mirror-shut'); put('last gate, more to tell', map(G, G.finale.tile)); put('last gate, everybody named', sheet(G, { type: 'last' })); } for (const type of ['help', 'rename', 'shadow']) { try { put(type, sheet(F, { type, id: 94 })); } catch { /* not a sheet of its own */ } }
 for (const lv of [10, 20, 30, 40, 50]) { const S = full(); S.hunter.lv = lv; S.hunter.skills = Object.keys(D.SKILLS).filter(k => D.SKILLS[k].rank < D.rankOf(lv)); put(`rank ${lv}`, sheet(S, { type: 'rank' })); }

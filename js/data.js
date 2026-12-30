@@ -81,6 +81,8 @@ export const GEAR = {
 export const gearCost = n => Math.round(45 * 1.27 ** n);
 // Essence the hunter takes in for one stat point; dearer each time.
 export const absorbCost = n => Math.round(60 * 1.18 ** n);
+// Insight for one stat point, once there is nothing left to research.
+export const studyCost = n => Math.round(120 * 1.2 ** n);
 // Essence for each further star.
 export const TEMPER_COST = [90, 240, 600, 1400];
 
@@ -138,7 +140,7 @@ export const GUILDS = {
 export const QUESTS = {
   win: { text: 'Win 3 fights', n: 3 },
   strong: { text: 'Land 4 strong hits', n: 4 },
-  guard: { text: 'Guard twice', n: 2 },
+  guard: { text: 'Use Guard twice in fights', n: 2 },
   clear: { text: 'Clear a gate', n: 1 },
   swap: { text: 'Swap your lead twice', n: 2 },
   skill: { text: 'Use 3 hunter skills', n: 3 },

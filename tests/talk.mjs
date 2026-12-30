@@ -1,8 +1,9 @@
 // The story by touch, in the real app: reading, being interrupted, deciding, naming, and quick thumbs that must not decide anything. node tests/talk.mjs
 import { serve, chromium } from './shot.mjs';
-import { newGame as born } from '../js/game.js';
+import { newGame as born, act } from '../js/game.js';
+import { xpNeed } from '../js/battle.js';
 import { SCENES, GATES } from '../js/script.js';
-import { newGame, staged, gateOf } from './stage.mjs';
+import { newGame, staged, gateOf, read } from './stage.mjs';
 
 const port = 4640, server = await serve(port), url = `http://localhost:${port}/`, browser = await chromium.launch(), faults = []; let passed = 0;
 const ok = (what, yes, more = '') => { if (yes) passed++; else faults.push(`FAILED ${what} ${more}`); console.log(yes ? 'ok  ' : 'FAIL', what); };
@@ -62,6 +63,11 @@ await Promise.all([async () => { /* ---------- having it read to you ---------- 
   const S = newGame(7); S.hunter.lv = 9; Object.assign(S.story, { done: SCENES.slice(0, SCENES.findIndex(s => s.id === 'warden-shut')).map(s => s.id), shut: ['warden'], where: { warden: 0 } }); S.raid = { kind: 'gate', story: 'warden', title: GATES.warden.name, i: S.map.find(t => t.land).i, idx: 2, rooms: 2, lv: 3, sp: 'golem', rank: 0, phase: 'done', won: true, loot: { gold: 1, ess: 1, ins: 1 }, party: [{ ref: 'hunter', name: 'You', hp: 5, max: 5, lv: 9, st: {}, cd: {} }], lead: 0, ups: [], points: 2 };
   const p = await phone(on(S)); await p.page.tap('text=Back to the map'); await p.rest(500); ok('coming back, the story speaks before you choose a skill', !!await p.page.$('.scene') && !/Choose a skill/.test(await p.text()), await p.text());
   await readOn(p); if (await p.page.$('.scene')) { await p.page.tap('text=/^Skip$/').catch(() => {}); } await p.rest(500); ok('and then the choice of skill is there', /Choose a skill/.test(await p.text()), await p.text()); await p.ctx.close();
+}, async () => { /* ---------- news waits until everybody has spoken ---------- */
+  const S = staged(newGame(7), 'mirror-opens', 38); read(S); Object.assign(S.hunter, { lv: 30, xp: xpNeed(30) - 1 }); S.raids = 3; act(S, { type: 'gate', i: gateOf(S, 'mirror').i });
+  for (let n = 0; n < 80; n++) { if (S.story.at) { read(S); continue; } const B = S.raid.battle; if (S.raid.phase === 'doors') { act(S, { type: 'door', k: 0 }); continue; } Object.assign(B.enemy, { hp: 1, spd: 0 }); B.enemy.st.shield = B.enemy.st.dodge = 0; if (B.enemy.kind === 'boss' && !B.queue?.length) break; act(S, { type: 'move', id: 'strike' }); }
+  S.hunter.xp = xpNeed(S.hunter.lv) - 1; const lv = S.hunter.lv, p = await phone(on(S)), told = () => p.page.evaluate(() => [...document.querySelectorAll('#toast p')].map(p => p.textContent).join(' | ')); await p.page.tap('.moves button >> nth=0'); await p.page.waitForSelector('.scene', { timeout: 8000 }).catch(() => {}); await p.rest(150); ok('the last blow leads into the scene', !!await p.page.$('.scene') && (await p.S()).hunter.lv > lv, await p.text()); ok('and nothing is written over it', await told() === '', await told());
+  await readOn(p); for (let n = 0; n < 4 && await p.page.$('.scene'); n++) { const c = await p.page.$$('.scene .choices button:not([disabled])'); await p.rest(900); if (c.length) await c.at(-1).tap(); else await p.page.tap('.scene .skip'); await p.rest(400); } ok('what the fight brought is said once they are done', !await p.page.$('.scene') && /Level up: You/.test(await told()), `${await told()} ${await p.text()}`); await p.ctx.close();
 }, async () => { /* ---------- the map leads to the gate ---------- */
   const S = staged(newGame(8), 'warden-opens', 6), p = await phone(on(S)); await p.page.tap('text=/^Skip$/'); await p.rest(500); const i = gateOf(await p.S(), 'warden').i; await p.page.tap(`text=${GATES.warden.name}`); await p.rest(120); const t = await p.text(); ok('the button on the map opens the gate it speaks of', (await p.S(), t.includes(GATES.warden.boss)) && i >= 0 && !/99/.test(t), t);
   ok('the app remembers the region', (await p.get('duskgate.ui')).sel === i); await p.ctx.close();

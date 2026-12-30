@@ -1,7 +1,6 @@
 // Start-up, saving, taps.
 import { newGame, act, decodeSave, validSave, skillDue } from './game.js';
 import { formFor } from './world.js';
-import { shadowName } from './battle.js';
 import * as U from './ui.js';
 import { raidView, retreatSheet, play, flash, setOf } from './raidui.js';
 import { sceneView } from './sceneui.js';
@@ -13,7 +12,7 @@ import { sound, voice, wake, setSound, soundOn } from './sound.js';
 const app = document.getElementById('app'), toasts = document.getElementById('toast'), heard = document.getElementById('heard');
 const KEY = 'duskgate.save', PREV = 'duskgate.yesterday', UI = 'duskgate.ui', ENDS = 'duskgate.endings';
 const HOME = { tab: 'map', sel: null, sheet: null, title: false, rank: false }; // rank: the card of a new rank was up when the app was closed
-let S = null, ui = { ...HOME, title: true }, busy = false, skip = false, tick = 0;
+let S = null, ui = { ...HOME, title: true }, busy = false, skip = false, tick = 0, waiting = []; // waiting: news from a fight, kept until everybody has had their say
 // offline: 'getting' while files are being stored, 'broken' if that was cut off, then 'ready', or 'none' where that is not allowed
 const env = { offline: '', unsaved: false, endings: [] };
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -74,7 +73,7 @@ function show(html) {
 const loaded = new Map(); // fetched before they are needed: the boss, and what it looks like bound
 function preload() {
   const R = S.raid, f = R && formFor(R.lv), all = S.story.at ? cast(S).map(([kind, n]) => kind === 'place' ? `img/place-${n}.webp` : /src="([^"]+)/.exec(U.face(S, n))[1]) : [];
-  if (R) all.push(`img/place-${setOf(R)}.webp`, ...(R.kind === 'final' ? ['flame', 'thorn', 'stone', 'storm', 'tide'].map(e => U.src('sovereign', 0, e)) : R.story ? [`img/${storyPic(S, R.story)}.webp`, U.src(R.sp, Math.max(0, f - 1), 'shadow')] : [U.src(R.sp, f), U.src(R.sp, Math.max(0, f - 1), 'shadow')]));
+  if (R) all.push(`img/place-${setOf(R)}.webp`, ...(R.kind === 'final' ? ['flame', 'thorn', 'stone', 'storm', 'tide'].map(e => U.src('sovereign', 0, e)) : R.story ? ['img/place-hall.webp', `img/${storyPic(S, R.story)}.webp`, U.src(R.sp, Math.max(0, f - 1), 'shadow')] : [U.src(R.sp, f), U.src(R.sp, Math.max(0, f - 1), 'shadow')]));
   for (const s of all) if (!loaded.has(s)) { const i = new Image(); i.src = s; loaded.set(s, i); }
 }
 let lastSheet = null;
@@ -128,8 +127,7 @@ const WORD = 22; let full = 0; // the words of a line come one after the other, 
 const KEEP = new Set(['train', 'temper', 'party', 'lead', 'evolve', 'send', ...Object.keys(TALK)]); // these leave their sheet open, or waiting
 async function doAct(a) {
   if (a.field) { a = { ...a, s: document.getElementById(a.field).value }; delete a.field; if (!cleanName(a.s)) return toast('A name needs at least one letter or number.'); }
-  const was = S.raid && !S.story.at && structuredClone(S.raid), at = scene(), before = a.type === 'endDay' ? JSON.stringify(S) : null, form = a.type === 'evolve' && S.shadows.find(s => s.id === a.id);
-  const old = form && shadowName(form);
+  const was = S.raid && !S.story.at && structuredClone(S.raid), at = scene(), before = a.type === 'endDay' ? JSON.stringify(S) : null, form = a.type === 'evolve';
   const out = act(S, a);
   if (out.err) return toast(out.err);
   if (scene() !== at) rested = false;
@@ -147,13 +145,15 @@ async function doAct(a) {
   }
   render(); shown = performance.now();
   if (talking()) voice(view(S).who);
-  if (['gate', 'final', 'siege', 'field'].includes(a.type)) { flash(a.type === 'final' ? '#8a35ff' : '#2f8dff', 700); sound('gate'); }
+  if (['gate', 'final', 'siege', 'field', 'back'].includes(a.type)) { flash(['final', 'back'].includes(a.type) ? '#8a35ff' : '#2f8dff', 700); sound('gate'); }
   if (a.type === 'endDay') sound('day');
-  const ups = {};
-  for (const e of out.ev) { if (e.t === 'toast') toast(e.s); if (e.t === 'xp') for (const u of e.ups) ups[u.name] = u.lv; }
-  if (Object.keys(ups).length || ['stat', 'train', 'temper', 'gear', 'absorb'].includes(a.type)) sound('level');
-  if (Object.keys(ups).length) toast(`Level up: ${Object.entries(ups).map(([n, l]) => `${n} ${l}`).join(', ')}`);
-  if (form) { sound('rise'); flash('#8a4dff', 900); toast(`${old} became ${shadowName(form)}`); }
+  const ups = {}, say = [];
+  for (const e of out.ev) { if (e.t === 'toast') say.push(e.s); if (e.t === 'xp') for (const u of e.ups) ups[u.name] = u.lv; }
+  if (Object.keys(ups).length) say.push(`Level up: ${Object.entries(ups).map(([n, l]) => `${n} ${l}`).join(', ')}`);
+  if (talking() && !TALK[a.type]) waiting.push(...say.splice(0)); else if (!talking()) { if (!S.over) say.unshift(...waiting); waiting = []; }
+  say.forEach(toast);
+  if (say.some(s => /^Level up/.test(s)) || ['stat', 'train', 'temper', 'gear', 'absorb'].includes(a.type)) sound('level');
+  if (form) { sound('rise'); flash('#8a4dff', 900); }
 }
 const VIEW = {
   tab(a) { ui.tab = a.to; ui.sheet = null; },
@@ -163,7 +163,7 @@ const VIEW = {
   title() { ui.sheet = null; ui.title = true; },
   sound() { setSound(!soundOn()); },
   resume() { ui.title = false; ui.sheet = ui.rank ? { type: 'rank' } : null; ui.rank = false; },
-  new(a) { S = newGame((Math.random() * 2 ** 31) | 0, a.level); ui = { ...HOME }; },
+  new(a) { S = newGame((Math.random() * 2 ** 31) | 0, a.level); ui = { ...HOME }; waiting = []; },
   find(a) { ui.sel = a.i; },
   copy() {
     const t = document.getElementById('code'); t.focus(); t.select(); t.setSelectionRange(0, t.value.length);
@@ -209,11 +209,19 @@ app.addEventListener('focusout', e => { if (e.target.id === 'name') scrollTo(0, 
 function open(got, view) {
   const was = [S, ui];
   if (!validSave(got)) return false;
-  try { S = got; ui = { ...view, title: false }; render(); if (view.title) { ui.title = true; render(); } return true; } catch (e) { console.error(e); [S, ui] = was; render(); return false; }
+  try { S = got; waiting = []; ui = { ...view, title: false }; render(); if (view.title) { ui.title = true; render(); } return true; } catch (e) { console.error(e); [S, ui] = was; render(); return false; }
 }
+// Away for longer than this, you see where you were before you go on, whether the app was closed or only put away.
+const LONG_AWAY = 30 * 60e3; let left = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { left = Date.now(); return; }
+  if (!S || ui.title || Date.now() - left < LONG_AWAY) return;
+  ui.rank ||= ui.sheet?.type === 'rank'; ui.sheet = null; ui.title = true;
+  if (busy) skip = true; else render(); // a fight still being played out draws the screen itself when it is through
+});
 function start(hot) {
   const seen = parse(read(ENDS)); if (Array.isArray(seen)) env.endings = seen;
-  const text = read(KEY), last = parse(read(UI)), title = hot?.S ? !!hot.title : !(Date.now() - last?.at < 30 * 60e3); // back within half an hour: straight to where you were
+  const text = read(KEY), last = parse(read(UI)), title = hot?.S ? !!hot.title : !(Date.now() - last?.at < LONG_AWAY);
   const rank = last?.rank === true, view = { ...HOME, title, ...(['map', 'shadows', 'hunter', 'tech', 'guilds'].includes(last?.tab) ? { tab: last.tab, sel: last.sel } : {}), ...(title ? { rank } : { sheet: rank ? { type: 'rank' } : null }) };
   if (open(text === null ? hot?.S : parse(text), view)) return;
   if (text === null) return render();

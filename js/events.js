@@ -58,7 +58,7 @@ export const EVENTS = {
   clerk: { name: 'The city wants its share', art: 'storm', who: S => ['read', 'signed'].includes(S.story.did.ledger) ? null : 'pell', set: S => S.gold > 80 && during(S, 'clerk', 'supper') ? {} : null,
     text: S => !after(S, 'ledger') ? 'Pell has come about the city\'s share. He has brought his own chair again. He reads you a number and waits.' : ({ read: 'It is a new clerk. She has ink on her cuffs. She reads you a number, and she looks sorry about it.', signed: 'It is a new clerk. She stands the whole time, although there is a chair by the door with nobody in it. She asks how your name is spelled, twice.' })[S.story.did.ledger] || 'Pell reads you a number and waits. Neither of you mentions the other number.',
     options: S => [{ label: 'Pay', gold: -Math.round(S.gold * 0.15), relAll: 7 }, { label: 'Show the clerk a gate', risk: 0.55, win: { points: 1 }, lose: { relAll: -6 } }] },
-  whisper: { name: 'A gate that whispers', art: 'final', set: S => { const t = one(S, S.map.filter(t => t.gate && !t.gate.first && !t.gate.story && !t.gate.twist && canReach(S, t))); return t && { i: t.i }; },
+  whisper: { name: 'A gate that whispers', art: 'final', set: S => { const t = one(S, S.map.filter(t => t.gate && t.owner !== 0 && !t.gate.first && !t.gate.story && !t.gate.twist && canReach(S, t))); return t && { i: t.i }; },
     text: (S, e) => `The gate at ${at(S, e.i)} knows your name. It gets it slightly wrong.`,
     options: (S, e) => [{ label: 'Whisper back', gate: { i: e.i, lv: 3, twist: 'deep' } }, { label: 'Hang iron on it', gold: -d(S, 15, 1.5), gate: { i: e.i, days: 4 } }, { label: 'Walk away' }] },
   duel: { name: 'A friendly match', art: 'flame', set: S => { const e = aGuild(S), sh = lead(S); return e && sh && { ...e, sh: sh.id }; },
@@ -111,7 +111,7 @@ export function apply(S, o) {
   if (o.party) for (const id of S.party) { const sh = S.shadows.find(s => s.id === id); sh.lv = Math.min(60, sh.lv + o.party); }
   if (o.join) { const sh = { id: S.nextId++, xp: 0, ...o.join }; S.shadows.push(sh); if (S.party.length < 3) S.party.push(sh.id); if (!S.seen.includes(sh.sp)) S.seen.push(sh.sp); }
   if (o.build != null) S.map[o.build].b = workAt(S.map[o.build]);
-  if (o.claim != null) { S.map[o.claim].owner = 0; S.map[o.claim].ruin = false; } if (o.cede && !S.map[o.cede[0]].gate && S.map[o.cede[0]].owner === -1) S.map[o.cede[0]].owner = o.cede[1];
+  if (o.claim != null) Object.assign(S.map[o.claim], { owner: 0, ruin: false, since: S.day }); if (o.cede && !S.map[o.cede[0]].gate && S.map[o.cede[0]].owner === -1) S.map[o.cede[0]].owner = o.cede[1];
   const shift = (g, by) => { if (by.lv) { g.lv = Math.min(60, g.lv + by.lv); g.rank = rankOf(g.lv); } if (by.days) g.days += by.days; if (by.twist) g.twist = by.twist; };
   if (o.gates) for (const t of S.map) if (t.gate && !t.gate.first && !t.gate.story && canReach(S, t)) shift(t.gate, o.gates);
   if (o.gate && S.map[o.gate.i].gate) shift(S.map[o.gate.i].gate, o.gate);

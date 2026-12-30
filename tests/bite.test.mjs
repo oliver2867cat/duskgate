@@ -7,7 +7,7 @@ import { bindChance, cap } from '../js/raid.js';
 import { GATES } from '../js/script.js';
 import { beatenBy, SPECIES, ELEMENTS } from '../js/data.js';
 import { storyFoe } from '../js/raid.js';
-import { newGame, staged, read, sweep, gateOf } from './stage.mjs';
+import { newGame, staged, read, sweep, gateOf, LESSONS } from './stage.mjs';
 import { U, R, words, buttons } from './see.mjs';
 
 const ok = (S, a) => { const r = act(S, a); assert.equal(r.err, undefined, `${JSON.stringify(a)}: ${r.err}`); return r; };
@@ -16,7 +16,7 @@ export function duel(foe, mine = ['golem', 'crow', 'angler'], { lv = 20, kind = 
   const S = newGame(seed); S.hunter.lv = lv; S.shadows = mine.map((sp, k) => ({ id: 100 + k, sp, form, lv, xp: 0, mettle: 1 })); S.party = S.shadows.map(s => s.id);
   const e = typeof foe === 'string' ? enemyUnit(S, foe, form, lv, kind) : foe(S); e.hp = e.max = 1e6; if (trick) e.trick = trick;
   S.raid = { kind: 'gate', i: S.map.find(t => t.hall).i, idx: 1, rooms: 1, lv, sp: e.sp || 'duelist', rank: 2, twist: null, loot: { gold: 0, ess: 0, ins: 0 }, phase: 'battle', mana: 9, lead: 1, party: [hunterUnit(S), ...S.shadows.map(s => shadowUnit(S, s))], title: 'Test gate' };
-  const B = S.raid.battle = startBattle(S, S.raid.party, 1, [e], 9);
+  const B = S.raid.battle = startBattle(S, S.raid.party, 1, [e], 9); S.story.done.push(...LESSONS);
   return { S, B, e, me: B.party[1] };
 }
 // One move of yours while the foe does as it is told.
@@ -135,7 +135,7 @@ test('whoever comes out of a gate of the story takes up nobody\'s place', () => 
   const S = newGame(40); staged(S, 'warden-opens', 8); read(S); while (S.shadows.length < cap(S)) S.shadows.push({ id: S.nextId++, sp: 'boar', form: 0, lv: 5, xp: 0, mettle: 1 }); const had = S.shadows.length; S.stats.bound = 3; S.raids = 2; S.hunter.lv = 20;
   ok(S, { type: 'gate', i: gateOf(S, 'warden').i }); for (let n = 0; S.raid.phase !== 'bind' && n < 60; n++) { if (S.story.at) { read(S); continue; } if (S.raid.phase === 'doors') ok(S, { type: 'door', k: 0 }); else { const X = S.raid.battle; Object.assign(X.enemy, { hp: 1, spd: 0 }); X.enemy.st.dodge = 0; X.intent = 'none'; ok(S, { type: 'move', id: 'strike' }); } }
   assert.deepEqual(buttons(R.raidView(S)).filter(b => b.a?.type === 'bind').length, 1, 'nobody has to go for it'); ok(S, { type: 'bind', boost: false }); assert.equal(S.shadows.length, had + 1); assert.equal(S.shadows.at(-1).name, 'Lintel'); assert.equal(cap(S), had + 1); assert.ok(words(U.shadowsView(S)).includes(`${had + 1} of ${had + 1} shadows`));
-  S.shadows.at(-1).name = 'Doorstop'; assert.equal(cap(S), had + 1, 'whatever you call it'); const T = structuredClone(S); T.raid.phase = 'bind'; T.raid.bind = { sp: 'crow', form: 0, lv: 3, mettle: 1, tries: 3 }; T.raid.story = null; assert.match(act(T, { type: 'bind', boost: false }).err, /No room/, 'anybody else needs one'); S.shadows.pop(); assert.equal(cap(S), had);
+  S.shadows.at(-1).name = 'Doorstop'; assert.equal(cap(S), had + 1, 'whatever you call it'); const T = structuredClone(S); T.raid.phase = 'bind'; T.raid.bind = { sp: 'crow', form: 0, lv: 3, mettle: 1, tries: 1, sure: true }; T.raid.story = null; T.story.at = null; const many = T.shadows.length; ok(T, { type: 'bind', boost: false }); assert.ok(T.raid.bind.up && T.shadows.length === many, 'anybody else needs one'); S.shadows.pop(); assert.equal(cap(S), had);
 });
 
 test('every story gate has its boss, and what is left of it joins you with a name, or asks you for one', () => {
@@ -143,12 +143,12 @@ test('every story gate has its boss, and what is left of it joins you with a nam
     const S = newGame(40); staged(S, `${key}-opens`, 30); read(S); S.hunter.lv = 28; S.shadows = ['golem', 'crow', 'angler'].map((sp, k) => ({ id: 100 + k, sp, form: 1, lv: 28, xp: 0, mettle: 1 })); S.party = S.shadows.map(s => s.id); S.stats.bound = 3; S.story.done.push('first'); S.raids = 2;
     const t = gateOf(S, key); ok(S, { type: 'gate', i: t.i }); assert.equal(S.raid.title, GATES[key].name); for (let n = 0; n < 40 && !(S.raid.phase === 'battle' && S.raid.battle.enemy.kind === 'boss'); n++) { R.raidView(S); S.raid.phase === 'doors' ? ok(S, { type: 'door', k: 0 }) : (S.raid.battle.enemy.hp = 1, S.raid.battle.enemy.spd = 0, S.raid.battle.intent = 'none', ok(S, { type: 'move', id: 'strike' })); }
     const e = S.raid.battle.enemy; assert.equal(e.trick, GATES[key].trick); assert.equal(e.name, GATES[key].boss); assert.ok(e.pic, 'it has a look of its own'); assert.equal(S.story.at?.id, `${key}-door`); read(S);
-    const beaten = structuredClone(S); ok(beaten, { type: 'retreat' }); assert.ok(words(R.raidView(beaten)).includes(GATES[key].hint), 'losing teaches you its trick'); ok(beaten, { type: 'finish' }); assert.ok(gateOf(beaten, key), 'and it is still there'); beaten.raids = 1; ok(beaten, { type: 'gate', i: t.i }); sweep(beaten); assert.ok(!beaten.story.at, 'nobody says the same thing twice');
+    const beaten = structuredClone(S); ok(beaten, { type: 'retreat' }); assert.ok(words(R.raidView(beaten)).includes(GATES[key].hint), 'losing teaches you its trick'); ok(beaten, { type: 'finish' }); assert.ok(gateOf(beaten, key), 'and it is still there'); beaten.raids = 1; ok(beaten, { type: 'gate', i: t.i }); sweep(beaten); assert.equal(beaten.story.at?.id, `${key}-shut`, 'nobody says the same thing twice');
     const had = S.hunter.points; for (let n = 0; n < 9 && S.raid.phase === 'battle'; n++) { e.hp = 1; e.st.shield = 0; S.raid.battle.intent = 'none'; ok(S, { type: 'move', id: 'strike' }); }
     assert.equal(S.hunter.points - had, 2 + 3 * (S.hunter.lv - 28), 'nobody else could have done it');
-    if (key === 'mirror') { assert.equal(S.raid.phase, 'done', 'nobody binds their own shadow'); }
-    else { assert.equal(S.raid.phase, 'bind'); assert.equal(S.raid.bind.mettle, 4); const say = buttons(R.raidView(S)).filter(b => b.a?.type === 'bind'); assert.deepEqual(say.map(b => b.a), [{ type: 'bind', boost: false }], 'one word, and nothing to pay'); assert.equal(say[0].says, 'Tell it to get up It will.'); assert.doesNotMatch(words(R.raidView(S)) + words(U.sheet(S, { type: 'leave' }, {})), /%|tries|trying|third try/); ok(S, { type: 'bind', boost: false }); assert.equal(S.raid.phase, 'done', 'it gets up the first time'); const sh = S.shadows.at(-1); assert.equal(sh.name, GATES[key].bound); assert.ok(words(R.raidView(S)).includes(sh.name)); }
-    assert.match(words(R.raidView(S)), /2 stat points/); ok(S, { type: 'finish' }); assert.equal(S.story.at?.id, `${key}-shut`);
+    if (key === 'mirror') { assert.equal(S.raid.phase, 'done', 'nobody binds their own shadow'); read(S); }
+    else { assert.equal(S.raid.phase, 'bind'); assert.equal(S.raid.bind.mettle, 4); const say = buttons(R.raidView(S)).filter(b => b.a?.type === 'bind'); assert.deepEqual(say.map(b => b.a), [{ type: 'bind', boost: false }], 'one word, and nothing to pay'); assert.equal(say[0].says, 'Tell it to get up It will.'); assert.doesNotMatch(words(R.raidView(S)) + words(U.sheet(S, { type: 'leave' }, {})), /%|tries|trying|third try/); ok(S, { type: 'bind', boost: false }); assert.equal(S.raid.phase, 'done', 'it gets up the first time'); assert.equal(S.story.at?.id, `${key}-shut`); read(S); const sh = S.shadows.at(-1); assert.equal(sh.name, GATES[key].bound); assert.ok(words(R.raidView(S)).includes(sh.name)); }
+    assert.match(words(R.raidView(S)), /2 stat points/); assert.match(R.raidView(S), /place-hall/, 'the story has brought you home by then'); ok(S, { type: 'finish' }); assert.ok(!S.story.at);
   }
 });
 
@@ -166,9 +166,38 @@ test('a boss of the story does not get over you: every try brings the next one c
   }
 });
 
+// In front of the one in the chair, with everything said. gone: how many of its crowns have broken already.
+const crowned = (gone = 0) => {
+  const S = newGame(41); S.hunter.lv = 50; S.shadows = ['golem', 'crow', 'angler'].map((sp, k) => ({ id: 100 + k, sp, form: 2, lv: 50, xp: 0, mettle: 3 })); S.party = S.shadows.map(s => s.id); S.finale = { tile: S.map.find(t => t.land && t.owner === -1 && !t.gate).i, tries: 0 }; S.story.done = ['left', ...LESSONS, 'supper', 'enter', 'throne', 'corrie', 'ebbe'];
+  ok(S, { type: 'final' }); S.raid.idx = S.raid.rooms; ok(S, { type: 'door', k: 0 }); const B = S.raid.battle; for (; gone; gone--) B.enemy = B.queue.shift(); return { S, B, e: B.enemy };
+};
+const mighty = B => { for (const u of B.party) Object.assign(u, { atk: 1e6, spd: 1e6, hp: u.max, cd: {} }); B.mana = 99; };
+
+test('no crown breaks in one round: at half its health it holds, and then does at once what it is known for', () => {
+  for (const [gone, known] of [[0, ({ e }) => assert.equal(e.count, 4)], [1, ({ B }) => assert.equal(B.intent, 'toll')], [2, ({ B, e, was }) => { assert.notEqual(e.el, was); assert.equal(e.el, beatenBy(B.party[B.lead].el)); assert.equal(e.beat, 1); }]]) {
+    const { S, B, e } = crowned(gone), half = Math.ceil(e.max / 2), was = e.el; S.hunter.skills = ['cut', 'legion', 'eclipse']; mighty(B); B.lead = 1; assert.equal(e.crown, 3 - gone);
+    assert.ok(!buttons(R.raidView(S)).some(b => b.a?.type === 'move' && b.glows), 'no button promises to end what cannot end yet');
+    const ev = [...ok(S, { type: 'cast', id: 'legion' }).ev, ...turn(S, B, 'strike')]; assert.equal(e.hp, half, `crown ${e.crown}`); assert.ok(ev.some(x => x.t === 'hold')); assert.ok(ev.filter(x => x.t === 'hit' && x.side === 'p').length < 4, 'and nothing more is counted that round'); known({ B, e, was });
+    mighty(B); assert.ok(buttons(R.raidView(S)).some(b => b.a?.type === 'move' && b.glows)); const after = turn(S, B, 'strike'); assert.ok(after.some(x => x.t === 'down' && x.side === 'e'), 'the next round it can break'); assert.ok(!after.some(x => x.t === 'hold'));
+  }
+});
+
+test('a crown that is worn down slowly holds once all the same, and fire does not get past it either', () => {
+  const { S, B, e } = crowned(2), half = Math.ceil(e.max / 2); e.hp = half + 5; e.st.burn = 2; e.st.burnDmg = 400; const { ev } = ok(S, { type: 'move', id: 'guard' }); assert.equal(e.hp, half); assert.ok(ev.some(x => x.t === 'hold')); assert.ok(!e.hold);
+  e.st.burn = 1; B.intent = 'none'; const was = e.hp; ok(S, { type: 'move', id: 'guard' }); assert.equal(e.hp, was - 400);
+});
+
+test('a last fight saved before crowns held goes on as it was', () => {
+  const { S, B, e } = crowned(2); delete e.hold; mighty(B); assert.ok(turn(S, B, 'strike').some(x => x.t === 'down' && x.side === 'e'));
+});
+
+test('you are told that crowns hold before you go in, and shown where', () => {
+  const { S, e } = crowned(2), at = () => R.plate(e, true, S.raid.battle.party[1]); assert.match(at(), /class="half"/); assert.match(words(at()), /at half health/); e.hold = false; assert.doesNotMatch(at(), /class="half"/); assert.doesNotMatch(words(at()), /half health/);
+  const T = crowned().S; T.raid = null; assert.match(words(U.sheet(T, { type: 'last' }, {})), /half its health/);
+});
+
 test('the Dusk Sovereign has learned something from each of them', () => {
-  const S = newGame(41); S.hunter.lv = 50; S.shadows = ['golem', 'crow', 'angler'].map((sp, k) => ({ id: 100 + k, sp, form: 2, lv: 50, xp: 0, mettle: 3 })); S.party = S.shadows.map(s => s.id); S.finale = { tile: S.map.find(t => t.land && t.owner === -1 && !t.gate).i, tries: 0 }; S.story.done = ['left', 'supper', 'enter', 'throne', 'corrie', 'ebbe'];
-  ok(S, { type: 'final' }); S.raid.idx = S.raid.rooms; ok(S, { type: 'door', k: 0 }); const B = S.raid.battle, all = [B.enemy, ...B.queue]; assert.deepEqual(all.map(e => e.trick), ['tally', 'toll', 'turn']); assert.deepEqual(all.map(e => e.pips), [4, 4, 4]);
+  const { S, B } = crowned(), all = [B.enemy, ...B.queue]; assert.deepEqual(all.map(e => e.trick), ['tally', 'toll', 'turn']); assert.deepEqual(all.map(e => e.pips), [4, 4, 4]);
   for (const e of all) { B.enemy = e; B.intent = 'strike'; assert.ok(!/undefined|NaN/.test(words(R.raidView(S)))); }
 });
 
@@ -178,4 +207,16 @@ test('raising a shadow: what you say to it, what the odds are, and essence only 
   const say = () => buttons(R.raidView(S)).filter(b => b.a?.type === 'bind'), pct = x => `${Math.round(bindChance(S, x) * 100)}%`;
   assert.deepEqual(say().map(b => b.a.boost), [false, true]); assert.ok(say()[0].says.startsWith(`Tell it to get up, ${pct(false)}`), say()[0].says); assert.ok(say()[1].says.startsWith(`Pour in essence first, ${pct(true)}`), say()[1].says);
   S.raid.bind.sure = true; S.raid.bind.tries = 1; assert.equal(bindChance(S, false), 1); assert.deepEqual(say().map(b => b.a.boost), [false], 'nobody pays for what is certain'); assert.equal(say()[0].says, 'Tell it to get up It will.');
+});
+
+/* ---------- learning it ---------- */
+
+test('your shadow explains the gold marks the first time there is something to see, and never again', () => {
+  const at = () => { const X = duel('jelly', ['golem', 'crow']); X.S.story.done = X.S.story.done.filter(id => !LESSONS.includes(id)); return X; }, { S, B, e } = at();
+  turn(S, B, 'strike', 'strike'); assert.equal(S.story.at, null, 'nothing has happened yet'); turn(S, B, 'strike', 'wind'); assert.equal(B.intent, 'heavy'); assert.equal(S.story.at?.id, 'swing', 'it is about to swing'); assert.match(read(S).map(v => v.text).join(' '), /guard.*gold marks/i);
+  ok(S, { type: 'move', id: 'guard' }); assert.equal(e.pip, 2); assert.equal(S.story.at?.id, 'sway'); assert.match(read(S).map(v => v.text).join(' '), /went out.*stagger/i); for (let n = 0; n < 6; n++) { e.st.stun = 0; turn(S, B, n % 2 ? 'guard' : 'strike', n % 2 ? 'heavy' : 'wind'); assert.equal(S.story.at, null, 'once is enough'); }
+  const quick = at(); turn(quick.S, quick.B, 'elem'); assert.equal(quick.S.story.at?.id, 'sway', 'whoever hits it where it hurts hears it then'); read(quick.S); turn(quick.S, quick.B, 'strike', 'wind'); assert.equal(quick.S.story.at, null, 'and need not be told to guard');
+  const dark = at(); dark.S.raid.twist = 'dark'; turn(dark.S, dark.B, 'strike', 'wind'); assert.equal(dark.B.intent, 'heavy'); assert.equal(dark.S.story.at, null, 'in the dark nobody can see it coming');
+  const old = at(); old.S.story.done.push('warden-door'); turn(old.S, old.B, 'elem'); turn(old.S, old.B, 'strike', 'wind'); assert.equal(old.S.story.at, null, 'the Door Warden has taught it already');
+  const fell = at(); fell.B.party[1].hp = 1; fell.e.atk = 1e5; fell.e.spd = 0; turn(fell.S, fell.B, 'elem', 'strike'); assert.equal(fell.B.phase, 'replace'); assert.equal(fell.S.story.at, null, 'not over a body'); ok(fell.S, { type: 'swap', k: 2 }); assert.equal(fell.S.story.at?.id, 'sway');
 });

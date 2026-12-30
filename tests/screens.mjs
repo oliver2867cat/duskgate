@@ -69,7 +69,7 @@ await Promise.all([
   },
   async ({ open, snap }) => { for (const [n, s] of [['12-doors', 'doors'], ['13-fight', 'fight'], ['14-boss', 'boss'], ['15-bind', 'bind'], ['16-bound', 'bound'], ['17-report', 'report']]) { await open(s); await snap(n); } },
   async ({ page, open, snap, tap }) => {
-    await open('event'); await snap('18-event-waiting'); await page.click('text=Waiting for your answer'); await snap('19-event');
+    await open('event'); await snap('18-event-waiting'); await page.click(`[data-a*='"event"']`); await snap('19-event');
     await open('spare'); await tap('t.gate?.twist && W.canReach(S, t)'); await snap('20-twist');
     if (await page.$('text=/^Send shadows/')) { await page.click('text=/^Send shadows/'); await snap('21-send'); await page.click('.sheet .card >> nth=0'); await page.click('.sheet .card >> nth=1'); await snap('22-sent'); await page.click('text=Done'); await snap('23-away'); }
     await open('final'); await snap('24-final'); for (const n of ['home', 'broke', 'seat', 'lost']) { await open(n, false, true); await snap(`25-${n}`); }

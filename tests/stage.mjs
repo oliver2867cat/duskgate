@@ -4,6 +4,8 @@ import { newGame as born, act } from '../js/game.js';
 import { SCENES } from '../js/script.js';
 import * as Y from '../js/story.js';
 
+// What your shadow says in the middle of a fight, the first time there is a reason to.
+export const LESSONS = SCENES.filter(s => s.at === 'fight').map(s => s.id);
 // A new campaign once the opening scene has been read, which is where most rules begin to matter.
 export function newGame(seed, level) { const S = born(seed, level); act(S, { type: 'skip' }); return S; }
 

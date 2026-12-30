@@ -28,7 +28,7 @@ await page.goto(`http://localhost:${port}/`);
 ok('title appears', (await text()).includes('Duskgate') && await page.$('text=New campaign'));
 ok('silent before the first tap', (await heard()).rigs === 0);
 await page.tap('text=New campaign'); await page.tap('text=Standard'); await page.waitForTimeout(500); ok('story opens a new campaign', (await text()).includes('Left inside')); await page.touchscreen.tap(196, 300); await page.waitForTimeout(500); ok('and goes on at a tap', (await S()).story.at.n > 0); await hear();
-await tile('t.gate?.first'); ok('a gate can be tapped on the map', (await text()).includes('E-rank gate')); await page.tap('text=/^Raid$/'); await page.waitForSelector('.doors'); await page.waitForTimeout(420);
+await tile('t.gate?.first'); ok('a gate can be tapped on the map', /E-rank, bursts in/.test(await text())); await page.tap('text=/^Raid$/'); await page.waitForSelector('.doors'); await page.waitForTimeout(420);
 await fightOn(s => s.raid?.phase === 'battle' && s.raid.battle.round > 1);
 const before = await S(), h = await heard(); ok('a fight is under way', before.raid?.phase === 'battle'); ok('blows make a sound', h.state === 'running' && h.rigs === 1 && h.notes > 1, JSON.stringify(h));
 await page.reload(); await page.waitForSelector('#foe');

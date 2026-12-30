@@ -1,7 +1,7 @@
 // The end of the story: the Last Gate, who stands with you there, and how it can go.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, encodeSave, decodeSave, validSave } from '../js/game.js';
+import { act, encodeSave, decodeSave, validSave, score } from '../js/game.js';
 import { SCENES, ENDINGS, GATES } from '../js/script.js';
 import { SPECIES } from '../js/data.js';
 import { muster } from '../js/raid.js';
@@ -121,6 +121,19 @@ test('every ending keeps what its button promised', () => {
 
 test('whoever has seen the end can look back over all of it', () => {
   const S = eve({ named: true, hask: 'kept' }); last(S); read(S, { end: 'home' }); assert.equal(S.over, 'won'); const b = buttons(U.overView(S, {})).find(b => b.a?.type === 'story'); assert.ok(b, 'there is a button for it'); const all = words(U.sheet(S, b.a, {})); for (const c of Y.journal(S)) for (const l of c.lines) assert.ok(all.includes(l), l); assert.match(all, /You said his name/);
+});
+
+test('whoever has seen the end can go back to the chair and choose again', () => {
+  const S = eve({ named: true, hask: 'kept' }, { names: 1 }); last(S); read(S, { end: 'home' }); assert.equal(S.over, 'won'); const was = { gold: S.gold, raids: S.stats.raids, points: score(S), day: S.day };
+  const back = X => buttons(U.overView(X, { endings: ['home'] })).find(b => b.a?.type === 'back'); assert.match(back(S).says, /^Go back to the chair/); ok(S, back(S).a); assert.equal(S.over, null); assert.equal(S.story.at?.id, 'end'); assert.equal(S.story.did.end, undefined); assert.ok(!Y.journal(S).some(c => c.lines.some(l => /came back for it/.test(l))), 'it has not happened any more'); assert.match(Y.recap(S), /chair/);
+  const T = decodeSave(encodeSave(S)); assert.ok(T, 'the phone can be put down here too'); assert.equal(JSON.stringify(T), JSON.stringify(S));
+  for (const [X, end] of [[S, 'break'], [T, 'seat'], [S, 'home']]) { if (X.over) ok(X, { type: 'back' }); const seen = read(X, { end }); assert.ok(seen.length > 5); assert.equal(X.over, 'won'); assert.equal(X.story.did.end, end); assert.deepEqual({ gold: X.gold, raids: X.stats.raids, points: score(X), day: X.day }, was, 'nothing is paid or counted twice'); assert.ok(words(U.overView(X)).includes(ENDINGS[end].name)); assert.match(act(X, { type: 'endDay' }).err, /over/); }
+  const old = eve(); old.over = 'won'; delete old.story; const V = validSave(JSON.parse(JSON.stringify(old))); ok(V, { type: 'back' }); read(V, { end: 'break' }); assert.equal(V.over, 'won', 'also in a campaign that was finished before there was a story'); assert.ok(act(newGame(5), { type: 'back' }).err, 'there is nothing to go back to yet');
+});
+
+test('whoever ran out of days can have the last one again', () => {
+  const S = eve({ hask: 'kept' }); S.day = S.story.last = 60; S.tech.done = ['medics', 'march']; ok(S, { type: 'endDay' }); assert.equal(S.over, 'lost'); const b = buttons(U.overView(S, {})).find(b => b.a?.type === 'back'); assert.match(b.says, /^Go back to day 60/); assert.doesNotMatch(b.says, /chair/);
+  ok(S, b.a); assert.equal(S.over, null); assert.equal(S.day, 60); assert.equal(S.raids, 3); assert.equal(S.report, null); assert.equal(S.event, null); assert.equal(S.story.at, null); ok(S, { type: 'final' }); while (S.story.at) read(S); assert.equal(S.raid.kind, 'final'); ok(S, { type: 'retreat' }); ok(S, { type: 'finish' }); ok(S, { type: 'endDay' }); assert.equal(S.over, 'lost', 'and it can be lost again');
 });
 
 test('nobody enters the Last Gate by one tap: first you see what waits and who is with you', () => {

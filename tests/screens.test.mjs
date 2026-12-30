@@ -69,7 +69,8 @@ test('nobody loses a shadow by one tap, whether there is room for it or not', ()
   for (const full of [false, true]) {
     const S = newGame(5); S.stats.bound = 1; S.story.done.push('first'); if (full) while (S.shadows.length < 8) add(S, 'boar'); ok(S, { type: 'gate', i: S.map.find(t => t.gate?.first).i });
     for (let n = 0; S.raid.phase !== 'bind' && n < 60; n++) { if (S.raid.phase === 'doors') ok(S, { type: 'door', k: 0 }); else { const B = S.raid.battle; Object.assign(B.enemy, { hp: 1, spd: 0 }); B.enemy.st.dodge = 0; B.intent = 'none'; ok(S, { type: 'move', id: 'strike' }); } }
-    assert.deepEqual(buttons(R.raidView(S)).find(b => b.says === 'Let it go').a, { ui: 'sheet', type: 'leave' }, full ? 'no room for it' : 'room for it'); const ask = U.sheet(S, { type: 'leave' }, {}); assert.match(words(ask), /gone for good/); assert.equal(/Keep trying/.test(words(ask)), !full, 'you cannot try anything before there is room');
+    assert.deepEqual(buttons(R.raidView(S)).find(b => b.says === 'Let it go').a, { ui: 'sheet', type: 'leave' }, full ? 'no room for it' : 'room for it'); const ask = U.sheet(S, { type: 'leave' }, {}); assert.match(words(ask), /gone for good/); assert.match(words(ask), /Keep trying/);
+    if (full) { Object.assign(S.raid.bind, { sure: true, tries: 1 }); ok(S, { type: 'bind', boost: false }); assert.deepEqual(buttons(R.raidView(S)).find(b => b.says === 'Let it go').a, { ui: 'sheet', type: 'leave' }); const now = words(U.sheet(S, { type: 'leave' }, {})); assert.match(now, /gone for good/); assert.doesNotMatch(now, /Keep trying|tries/); for (const b of buttons(R.raidView(S)).filter(b => b.a?.type === 'release')) assert.equal(b.a.ui, 'sheet', 'nobody goes by one tap either'); }
   }
 });
 
@@ -165,4 +166,11 @@ test('every sheet has a name for whoever has it read to them, and so has every b
   for (const o of ['menu', 'story', 'code', 'load', 'fresh', 'help', 'report', 'event', 'last', { type: 'shadow', id: sh.id }, { type: 'name', id: sh.id }, { type: 'release', id: sh.id }, { type: 'guard', i: home }, { type: 'send', i: gate }]) {
     const html = U.sheet(S, typeof o === 'string' ? { type: o } : o, {}); assert.match(html, /<section class="sheet" role="dialog" aria-modal="true" aria-label="[^"<]+">/, JSON.stringify(o)); for (const [, box] of html.matchAll(/<(textarea|input)[^>]*>/g)) assert.ok(new RegExp(`<${box}[^>]*aria-label="`).test(html) || /<label for=/.test(html), `${JSON.stringify(o)} ${box}`);
   }
+});
+
+test('what your shadow explains in a fight stays in sight while it explains it', () => {
+  const S = newGame(5); ok(S, { type: 'gate', i: S.map.find(t => t.gate?.first).i }); for (let n = 0; !S.story.at && n < 60; n++) ok(S, S.raid.phase === 'doors' ? { type: 'door', k: 0 } : { type: 'move', id: 'strike' }); assert.equal(S.story.at?.id, 'swing');
+  const html = look(C.sceneView(S)), foe = S.raid.battle.enemy; assert.deepEqual(root(html), { type: 'next' }); assert.deepEqual([...new Set(buttons(html).map(b => b.a.type))].sort(), ['next', 'skip'], 'the fight waits');
+  assert.match(html, /class="poise"/); assert.match(words(html), /Next: Heavy blow/); assert.ok(words(html).includes(foe.name)); assert.ok(words(html).includes('Your shadow')); assert.ok(words(html).includes(Y.view(S).text)); assert.ok(pictures(html).some(p => p.includes(`${foe.sp}-`)), 'and who it is about'); assert.ok(!pictures(html).some(p => /who-/.test(p)), 'nobody stands in front of it');
+  while (S.story.at) ok(S, { type: 'next' }); assert.equal(S.raid.phase, 'battle'); assert.ok(buttons(R.raidView(S)).some(b => b.a?.type === 'move'));
 });

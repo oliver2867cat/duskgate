@@ -22,7 +22,7 @@ const HOUR = 3600e3, away = { at: Date.now() - HOUR }, big = [393, 793], small =
 // what it is, the save, what was on screen, the taps that lead there, the phone
 const jobs = [
   ['title', keep.map, away, [], big], ['title', keep.map, away, [], small], ['title', keep.map, away, [], [375, 647]], ...['battle', 'doors', 'bind'].map(k => [`title before ${k}`, keep[k], away, [], big]),
-  ...Object.keys(keep).filter(k => k.startsWith('event')).map(k => [k, keep[k], {}, ['text=Waiting for your answer today'], big]), ['choice of skill', keep.skill, {}, ['text=Back to the map'], big], ['raising', keep.bind, {}, [], big],
+  ...Object.keys(keep).filter(k => k.startsWith('event')).map(k => [k, keep[k], {}, [`[data-a*='"event"']`], big]), ['choice of skill', keep.skill, {}, ['text=Back to the map'], big], ['raising', keep.bind, {}, [], big],
   ['map', keep.map, {}, [], big], ['menu', keep.map, {}, ['[aria-label="Menu"]'], big], ['shadows', keep.map, { tab: 'shadows' }, [], big], ['a shadow', keep.map, { tab: 'shadows' }, ['.grid .card'], big], ['a shadow', keep.map, { tab: 'shadows' }, ['.party .card'], small], ['guilds', keep.map, { tab: 'guilds' }, [], big], ['research', keep.map, { tab: 'tech' }, [], big],
   ['your region', rich, { sel: own.i }, [], big], ['building', rich, { sel: own.i }, ['.panel button[data-a*="build"]'], big], ['posting a guard', rich, { sel: own.i }, ['.panel button[data-a*="guard"]'], big], ['a region to claim', rich, { sel: claim.i }, [], big], ['a gate', rich, { sel: gate.i }, [], big],
   ['the Last Gate', keep.last, { sel: keep.last.finale.tile }, [], big], ['going up to it', keep.last, { sel: keep.last.finale.tile }, ['text=Go up to it'], big],
@@ -30,7 +30,7 @@ const jobs = [
 
 /* ---------- the thumb ---------- */
 
-const port = 4677, server = await serve(port), url = `http://localhost:${port}/`, browser = await chromium.launch(), faults = []; let probes = 0, met = 0;
+const port = 4677, server = await serve(port), url = `http://localhost:${port}/`, browser = await chromium.launch(), faults = [], late = []; let probes = 0, met = 0;
 // What a tap at that place would press, and all there is to see and to lose.
 const seen = (p, at) => p.evaluate(at => { const b = at && document.elementFromPoint(...at)?.closest('[data-a]'); return [b && !b.disabled ? b.dataset.a : null, JSON.stringify([localStorage.getItem('duskgate.save'), document.querySelector('.sheet h2')?.textContent, document.querySelector('nav [aria-current="true"]')?.textContent, !!document.querySelector('.title')])]; }, at);
 await Promise.all(Array.from({ length: 6 }, async () => {
@@ -41,10 +41,10 @@ await Promise.all(Array.from({ length: 6 }, async () => {
     try {
       await go();
       const spots = await p.evaluate(() => [...(document.querySelector('.veil') || document.getElementById('app')).querySelectorAll('button[data-a]:not([disabled])')].flatMap(b => { const r = b.getBoundingClientRect(); return (r.width > 200 ? [0.2, 0.8] : [0.5]).map(k => [r.left + r.width * k, r.top + r.height / 2, b.dataset.a, `${b.innerText.replace(/\s+/g, ' ').trim().slice(0, 30) || b.getAttribute('aria-label')} at ${k * 100}%`]); }).filter(([x, y]) => document.elementFromPoint(x, y)?.closest('button')));
-      for (const [x, y, a, label] of spots) for (let again = 0; again < 4; again++) { // on a busy computer the second tap can come too late to be half of anything
-        await go(); await p.touchscreen.tap(x, y); await p.waitForTimeout(70); const [under, one] = await seen(p, [x, y]); if (!again) probes++;
+      for (const [x, y, a, label] of spots) for (let again = 1; again <= 8; again++) { // on a busy computer the second tap can come too late to be half of anything
+        await go(); await p.touchscreen.tap(x, y); await p.waitForTimeout(70); const [under, one] = await seen(p, [x, y]); if (again === 1) probes++;
         if (!under || under === a) break; // nothing there, or the same button once more
-        await p.touchscreen.tap(x, y); await p.waitForTimeout(140); const two = (await seen(p))[1], gap = await p.evaluate(() => window.taps[1] - window.taps[0]); if (gap > 300 && again < 3) continue;
+        await p.touchscreen.tap(x, y); await p.waitForTimeout(140); const two = (await seen(p))[1], gap = await p.evaluate(() => window.taps[1] - window.taps[0]); if (gap > 300) { if (again === 8) late.push(`${name} ${width}x${height}: "${label}"`); continue; }
         met++; if (two !== one) faults.push(`${name} ${width}x${height}: "${label}" twice, ${Math.round(gap)} ms apart, also presses ${under}`); break;
       }
     } catch (e) { faults.push(`stopped on ${name}: ${e.message.split('\n')[0]}`); }
@@ -60,4 +60,5 @@ await Promise.all(Array.from({ length: 6 }, async () => {
 { // a keyboard or a switch presses without a place, however fast
   const ctx = await browser.newContext({ viewport: { width: 393, height: 793 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' }), p = await ctx.newPage(); await p.goto(url); await p.waitForSelector('.title button'); await p.evaluate(() => { const by = t => [...document.querySelectorAll('#app button')].find(b => b.innerText.startsWith(t)); by('New campaign').click(); by('Standard').click(); }); await p.waitForTimeout(100); if (!await p.$('.scene')) faults.push('two presses of a switch count as a double tap'); await ctx.close();
 }
+if (late.length > probes / 20) faults.push(`too busy a computer to say: ${late.length} taps never came twice within 300 ms, such as ${late[0]}`);
 await browser.close(); server.close(); console.log(`${probes} double taps, ${met} with something else under the second\n${faults.length ? faults.join('\n') : 'no faults'}`); process.exit(faults.length ? 1 : 0);

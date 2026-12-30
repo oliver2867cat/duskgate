@@ -1,5 +1,5 @@
 // Plays the game through act() only, the way a person would.
-import { act, techOpen, evolveLevel, evolveCost, trainCost, skillDue, questsDone } from '../js/game.js';
+import { act, techOpen, studyCost, evolveLevel, evolveCost, trainCost, skillDue, questsDone } from '../js/game.js';
 import { SKILLS, TECH, SPECIES, TEMPER_COST, gearCost, absorbCost, beats } from '../js/data.js';
 import { optionsOf, possible } from '../js/events.js';
 import * as W from '../js/world.js';
@@ -70,11 +70,9 @@ export function playRaid(S, skill, log) {
       }
       go(S, { type: 'door', k }, log);
     } else if (R.phase === 'bind') {
-      if (S.shadows.length >= cap(S)) {
-        const worst = [...S.shadows].filter(s => !S.party.includes(s.id)).sort((a, b) => might(S, a) - might(S, b))[0];
-        if (!worst || worst.lv >= R.bind.lv) { go(S, { type: 'leave' }, log); continue; }
-        go(S, { type: 'release', id: worst.id }, log);
-      }
+      const worst = [...S.shadows].filter(s => !S.party.includes(s.id) && !s.from).sort((a, b) => might(S, a) - might(S, b))[0];
+      if (R.bind.up) { go(S, { type: 'release', id: worst.id }, log); continue; }
+      if (!R.bind.name && S.shadows.length >= cap(S) && (!worst || worst.lv >= R.bind.lv)) { go(S, { type: 'leave' }, log); continue; } // nobody worth less to make room
       if (!go(S, { type: 'bind', boost: skill !== 'casual' && S.ess > 60 && !R.bind.name }, log)) go(S, { type: 'leave' }, log);
     } else go(S, { type: 'finish' }, log);
   }
@@ -93,6 +91,7 @@ export function manage(S, skill, log) {
   if (!S.tech.cur) {
     const order = skill === 'casual' ? Object.keys(TECH) : ['medics', 'roads', 'march', 'rites', 'lore', 'vanguard', 'shade', 'quick', 'oath', 'wardens', 'masonry', 'chancery'];
     const t = order.find(id => techOpen(S, id)); if (t) go(S, { type: 'research', id: t }, log);
+    else while (S.tech.bank >= studyCost(S.hunter.read || 0) && go(S, { type: 'study' }, log)) go(S, { type: 'stat', k: 'vit' }, log);
   }
   for (const sh of [...S.shadows].sort((a, b) => might(S, b) - might(S, a)).slice(0, 4)) if (sh.form < 2 && sh.lv >= evolveLevel(S, sh) && S.ess >= evolveCost(S, sh)) go(S, { type: 'evolve', id: sh.id }, log);
   // party: strongest three, different elements if it costs little

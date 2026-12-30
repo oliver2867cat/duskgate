@@ -16,25 +16,25 @@
 
 // role: what the list of people says about them. It gets d (what you decided) and done(id), and keeps up with both.
 export const WHO = {
-  shade: { name: d => d.called || 'Your shadow', pic: 'shade', role: (d, done) => d.shade === 'free' ? d.candle === 'burn' && done('supper') ? 'It looked at some places, and came back.' : 'It went to look at some places.' : d.shade === 'kept' ? 'It was sent to fetch you. It stayed.' : done('noon') ? 'It was sent to fetch you.' : 'It got up on the third day.' },
-  hask: { name: 'Captain Hask', pic: 'hask', role: (d, done) => d.hask === 'kept' ? 'She shut the gate. Now she holds a wall for you.' : done('tally-shut') ? 'She shut the gate. You fetched her out of another.' : done('paper') ? 'She shut the gate. Then she shut herself in one.' : d.hask === 'sent' ? 'She shut the gate. You have her seal.' : 'She shut the gate.' },
-  pell: { name: 'Pell', pic: 'pell', role: (d, done) => ({ read: 'City registry. There are no further entries.', sold: 'City registry. He goes on adding.', signed: done('tally-shut') ? 'He knows everybody by name now.' : 'City registry, until you wrote him in his own book.' })[d.ledger] || 'City registry. Very clean hands.' },
-  maud: { name: 'Maud', pic: 'maud', role: (d, done) => done('tally-shut') ? 'She has three candles left, under the hall.' : 'She keeps the candles under the hall.' },
-  man: { name: (d, done) => d.named && done('arch') ? 'Osmund Tarry' : 'The man with no shadow', pic: 'man', role: (d, done) => d.end === 'home' ? 'He came back for it.' : done('understudy-shut') ? 'He left his shadow in the chair.' : 'He sells small bottles with a light in them.' },
-  tamsin: { name: d => d.tamsin !== 'told' ? 'The quiet smith' : d.named ? 'Tamsin Tarry' : 'Tamsin', pic: 'tamsin', role: (d, done) => d.tamsin === 'kept' ? 'She is still asking after a man who whistles.' : d.tamsin !== 'told' ? 'One night, one piece, then she moves on.' : done('understudy-shut') ? 'She found him. She still has the kettle.' : 'She has gone to look under arches.' },
+  shade: { name: d => d.called || 'Your shadow', pic: 'shade', role: (d, done) => d.end && (d.shade === 'kept' || !done('mirror-opens') || (d.shade === 'free' && d.candle === 'burn' && done('supper'))) ? { home: 'It is at your feet. It waves when it thinks nobody looks.', break: 'An ordinary shadow now. It does whatever you do.', seat: 'It stayed, to tell you when it is raining.' }[d.end] : d.shade === 'free' ? d.candle === 'burn' && done('supper') ? 'It looked at some places, and came back.' : 'It went to look at some places.' : d.shade === 'kept' ? 'It was sent to fetch you. It stayed.' : done('noon') ? 'It was sent to fetch you.' : 'It got up on the third day.' },
+  hask: { name: 'Captain Hask', pic: 'hask', role: (d, done) => d.end && (d.hask === 'kept' || (d.hask === 'sent' && done('tally-shut'))) ? { home: 'She counted everybody out, and then she let go of the gate.', break: 'She shut a gate once. There are none left to shut.', seat: 'She counted everybody out. She was one short.' }[d.end] : d.hask === 'kept' ? 'She shut the gate. Now she holds a wall for you.' : done('tally-shut') ? 'She shut the gate. You fetched her out of another.' : done('paper') ? 'She shut the gate. Then she shut herself in one.' : d.hask === 'sent' ? 'She shut the gate. You have her seal.' : 'She shut the gate.' },
+  pell: { name: 'Pell', pic: 'pell', role: (d, done) => ({ read: 'Somebody else has his desk. He still comes in every morning.', sold: 'City registry. He goes on adding.', signed: done('tally-shut') ? 'He knows everybody by name now.' : 'City registry, until you wrote him in his own book.' })[d.ledger] || 'City registry. Very clean hands.' },
+  maud: { name: 'Maud', pic: 'maud', role: (d, done) => d.end ? { home: done('tally-shut') ? 'She put out the last three candles, and came upstairs.' : 'She put out your candle, and came upstairs.', break: done('bell-shut') ? 'She rings for supper, and leaves room along the wall.' : 'She still has the candles. Nobody new needs one.', seat: done('tally-shut') ? 'She put out every candle but yours.' : 'She keeps yours burning, with the others.' }[d.end] : done('tally-shut') ? 'She has three candles left, under the hall.' : 'She keeps the candles under the hall.' },
+  man: { name: (d, done) => d.named && done('arch') ? 'Osmund Tarry' : 'The man with no shadow', pic: 'man', role: (d, done) => d.end ? { home: 'He came back for it.', break: d.tamsin === 'told' ? 'He comes indoors these days.' : 'He has gone, and left the tray.', seat: 'Something by his feet looked up. He has a shadow again.' }[d.end] : done('understudy-shut') ? 'He left his shadow in the chair.' : 'He sells small bottles with a light in them.' },
+  tamsin: { name: d => d.tamsin !== 'told' ? 'The quiet smith' : d.named ? 'Tamsin Tarry' : 'Tamsin', pic: 'tamsin', role: (d, done) => d.end && (d.tamsin === 'told' || d.end === 'home') ? { home: d.tamsin === 'told' ? 'She has put the kettle on.' : 'Somebody is asking after a smith who draws kettles.', break: 'Her father comes indoors these days.', seat: 'She found him, and so did his shadow.' }[d.end] : d.tamsin === 'kept' ? 'She is still asking after a man who whistles.' : d.tamsin !== 'told' ? 'One night, one piece, then she moves on.' : done('understudy-shut') ? 'She found him. She still has the kettle.' : 'She has gone to look under arches.' },
   king: { name: 'The one in the chair', pic: 'king', role: d => ({ home: 'It went home.', seat: 'You let it get up.', break: 'Nobody has to sit any more.' })[d.end] || 'Somebody has to sit.' },
 };
 
 export const CHAPTERS = ['Left inside', 'Six heads', 'A candle with your name', 'The man with no shadow', 'Clean hands', 'What walked out with you', 'The Last Gate'];
 
 // The five gates of the story: what stands in each, how it fights (see battle.js), how tough it is next to other bosses of its level,
-// what losing to it teaches you, and the name its shadow already has.
+// what losing to it teaches you, what coming back says once it is won, and the name its shadow already has.
 export const GATES = {
-  warden: { name: 'The gate you were left in', boss: 'The Door Warden', sp: 'golem', trick: 'brace', hp: 0.7, atk: 0.95, set: 'door', bound: 'Lintel', hint: 'It is braced, so blows only chip it. Hit it with what beats stone, or guard when it swings, and it stumbles.' },
-  bell: { name: 'The drowned chapel', boss: 'The Drowned Bell', sp: 'jelly', trick: 'toll', hp: 1.15, atk: 0.9, set: 'chapel', bound: 'Vesper', hint: 'It counts to three, then it tolls and everyone is hurt. Guard on three.' },
-  understudy: { name: 'The burned playhouse', boss: 'The Understudy', sp: 'candle', trick: 'turn', hp: 1.2, atk: 1, set: 'stage', bound: 'Encore', hint: 'Every third round it turns into whatever beats the shadow in front. Then swap to what beats that.' },
-  tally: { name: 'The counting house', boss: 'The Tally', sp: 'spider', trick: 'tally', hp: 1.25, atk: 1.05, set: 'vault', bound: 'Remainder', hint: 'The longer one shadow stands in front, the harder it hits. Swap often.' },
-  mirror: { name: 'The gate it was born in', boss: 'Your shadow', sp: 'duelist', self: true, trick: 'mirror', hp: 1.15, atk: 1, set: 'door', bound: null, hint: 'It does whatever you did last, and a skill that hurts is a blow like any other. After a big blow of your own, guard. After a guard, you have a round to breathe.' },
+  warden: { name: 'The gate you were left in', boss: 'The Door Warden', sp: 'golem', trick: 'brace', hp: 0.7, atk: 0.95, set: 'door', bound: 'Lintel', hint: 'It is braced, so blows only chip it. Hit it with what beats stone, or guard when it swings, and it stumbles.', won: 'You went back into the gate you were left in, and the Door Warden is down.' },
+  bell: { name: 'The drowned chapel', boss: 'The Drowned Bell', sp: 'jelly', trick: 'toll', hp: 1.15, atk: 0.9, set: 'chapel', bound: 'Vesper', hint: 'It counts to three, then it tolls and everyone is hurt. Guard on three.', won: 'You went down to the drowned chapel, and the bell has stopped counting.' },
+  understudy: { name: 'The burned playhouse', boss: 'The Understudy', sp: 'candle', trick: 'turn', hp: 1.2, atk: 1, set: 'stage', bound: 'Encore', hint: 'Every third round it turns into whatever beats the shadow in front. Then swap to what beats that.', won: 'The Understudy has fallen, and the burned playhouse is quiet.' },
+  tally: { name: 'The counting house', boss: 'The Tally', sp: 'spider', trick: 'tally', hp: 1.25, atk: 1.05, set: 'vault', bound: 'Remainder', hint: 'The longer one shadow stands in front, the harder it hits. Swap often.', won: 'The Tally has fallen, and the counting has stopped.' },
+  mirror: { name: 'The gate it was born in', boss: 'Your shadow', sp: 'duelist', self: true, trick: 'mirror', hp: 1.15, atk: 1, set: 'door', bound: null, hint: 'It does whatever you did last, and a skill that hurts is a blow like any other. After a big blow of your own, guard. After a guard, you have a round to breathe.', won: 'You fought your own shadow in the gate it was born in, and it lost.' },
 };
 
 // Hask is with you if you gave her a wall, and again once you have been to fetch her.
@@ -68,10 +68,19 @@ export const SCENES = [
     lines: c => [
       `It gets up where it fell, the same shape with the lights out, and waits to be told what to do.`,
       `You look round to see who it means. It means you.`,
-      ['shade', `That was you. I only held the door. The gate goes now. They do, with nobody left in them.`],
+      ['shade', `That was you. I only held the door. The gate will go now. A gate with nobody left in it goes out by itself.`],
       ['shade', `Give it a name, if you like. Things with names are harder to take.`],
       { ask: 'shadow', text: `What will you call it?`, yes: `Give it that name`, no: `Not now` },
       c.sh?.name ? ['shade', `${c.sh.name}. It's saying it over, very quietly. I think that's a yes.`] : ['shade', `It'll wait. We're good at that.`],
+    ] },
+
+  // In a fight: what the gold marks are for. Each once, the first time there is something to see.
+  { id: 'swing', ch: 0, at: 'fight',
+    lines: () => [['shade', `That's a big one coming. Guard when it swings, and watch the gold marks by its name.`]] },
+  { id: 'sway', ch: 0, at: 'fight',
+    lines: () => [
+      ['shade', `Did you see that? One of the gold marks by its name went out. It's losing its footing.`],
+      ['shade', `The element that beats it does that, and so does a guard when it swings. Put them all out and it staggers. Shall we?`],
     ] },
 
   /* ---------- six heads ---------- */
@@ -540,7 +549,7 @@ export const SCENES = [
           `An old man comes into the light, squinting. It has been nineteen years.`,
           ['man', `There you are. I'm sorry I was so long.`],
           `It gets up off the chair and goes to him, the way a shadow does.`,
-          hasHask(c) ? `Hask counts everybody through the door, out loud. Only then does she let go of it, and the gate goes. They do, with nobody left in them.` : `You count everybody through the door, out loud. Then the gate goes. They do, with nobody left in them.`,
+          hasHask(c) ? `Hask counts everybody through the door, out loud. Only then does she let go of it. A gate with nobody left in it goes out by itself.` : `You count everybody through the door, out loud. Then you let go of it. A gate with nobody left in it goes out by itself.`,
           c.done('candles') && { place: 'crypt' },
           c.done('candles') && `Maud puts out ${c.done('bell-opens') ? `Ebbe's candle, and Corrie's, and yours` : 'your candle'}. Then she comes upstairs, because it's getting light.`,
           { place: 'dawn' },
@@ -629,6 +638,7 @@ export const WHISPERS = [
   { id: 'latch', now: true, when: c => c.done('understudy-shut') && !c.done('noon'), say: () => `I was at the door when you woke up, with my hand on the latch. I don't remember getting there.` },
   { id: 'answer', now: true, when: c => c.done('understudy-shut') && !c.done('noon'), say: () => `Somebody was talking last night. I think it was me. I think I was answering.` },
   { id: 'names', when: c => c.d.ledger === 'read', say: c => c.done('tally-shut') ? `They still read the names out, in the square. People put their hands up now.` : `They're still saying the names, in the square. They take turns.` },
+  { id: 'desk', when: c => c.d.ledger === 'read', say: () => `Somebody else has Pell's desk now. He still comes in every morning. He sits on the other side of it, and waits.` },
   { id: 'sold', when: c => c.d.ledger === 'sold', say: () => `I had a dream last night, my first. It was a column of figures. Are they all like that?` },
   { id: 'porters', when: c => c.d.ledger === 'sold', say: () => `There's a card in the baker's window. Porters wanted, no experience, start at once. Shall I take it down?` },
   { id: 'ink', when: c => c.d.ledger === 'signed', say: () => `He put the lid back on the ink. I keep thinking about that.` },

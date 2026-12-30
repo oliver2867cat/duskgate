@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, encodeSave, decodeSave, evolveLevel, techOpen } from '../js/game.js';
-import { newGame } from './stage.mjs';
+import { newGame, LESSONS } from './stage.mjs';
 import { WHEEL, SPECIES, SPECIES_KEYS, beats, beatenBy, LAST_DAY, TECH } from '../js/data.js';
 import { matchup, enemyUnit, shadowUnit, hunterUnit, startBattle, battleAct, expected, moveOf, enemyMove } from '../js/battle.js';
 import { cap } from '../js/raid.js';
@@ -40,7 +40,7 @@ test('guarding cuts damage and the shown intent is what happens', () => {
 });
 
 test('moves need time to recover and the signature needs an evolution', () => {
-  const S = newGame(3); addShadow(S, 'golem', 9);
+  const S = newGame(3); addShadow(S, 'golem', 9); S.story.done.push(...LESSONS);
   const B = arena(S, 'jelly', 9, 'boss'); B.enemy.hp = B.enemy.max = 1e6; B.enemy.atk = 1;
   assert.match(no(S, { type: 'move', id: 'sig' }), /evolv/);
   B.intent = 'strike'; ok(S, { type: 'move', id: 'elem' });
@@ -124,10 +124,12 @@ test('a full roster never loses a shadow silently', () => {
   const S = newGame(9);
   while (S.shadows.length < cap(S)) addShadow(S, 'boar', 2);
   S.raid = { kind: 'gate', i: 0, lv: 2, rank: 0, phase: 'bind', loot: {}, party: [], bind: { sp: 'crow', form: 0, lv: 1, mettle: 3, tries: 3 } };
-  assert.match(no(S, { type: 'bind' }), /No room/);
-  assert.equal(S.raid.bind.tries, 3);
-  ok(S, { type: 'release', id: S.shadows.at(-1).id });
-  ok(S, { type: 'bind' });
+  no(S, { type: 'release', id: S.shadows.at(-1).id }); // nobody has to go for a try
+  Object.assign(S.raid.bind, { sure: true, tries: 1 }); const had = S.shadows.map(s => s.id), last = had.at(-1);
+  ok(S, { type: 'bind' }); assert.deepEqual(S.shadows.map(s => s.id), had, 'it is up, and waits until you have chosen');
+  assert.match(no(S, { type: 'bind' }), /make room/); no(S, { type: 'finish' });
+  ok(S, { type: 'release', id: last });
+  assert.equal(S.raid.phase, 'done'); assert.deepEqual(S.shadows.slice(0, -1).map(s => s.id), had.slice(0, -1)); assert.equal(S.shadows.at(-1).sp, 'crow');
 });
 
 test('releasing or posting a shadow leaves nothing pointing at it', () => {
@@ -211,7 +213,7 @@ test('anyone who only taps the first button still wins the first gate', () => {
     let lost = 0;
     for (let seed = 1; seed <= 120; seed++) {
       const S = newGame(seed, level); act(S, { type: 'gate', i: S.map.filter(t => t.gate?.first)[seed % 3].i });
-      for (let n = 0; n < 200 && !['bind', 'done'].includes(S.raid.phase); n++) act(S, S.raid.phase === 'doors' ? { type: 'door', k: 0 } : { type: 'move', id: 'strike' });
+      for (let n = 0; n < 200 && !['bind', 'done'].includes(S.raid.phase); n++) act(S, S.story.at ? { type: 'next' } : S.raid.phase === 'doors' ? { type: 'door', k: 0 } : { type: 'move', id: 'strike' });
       if (S.raid.phase !== 'bind') lost++;
     }
     assert.ok(lost <= 2, `${level}: lost ${lost} of 120`);

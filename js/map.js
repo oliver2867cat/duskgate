@@ -112,7 +112,7 @@ export function drawMap(cv, S, sel, tick) {
         const soon = t.gate.days <= 2, w = 21 * f, h = 9 * f, px = cx - w / 2, py = cy + 5.4; // rank on the element's colour, then days left
         x.fillStyle = 'rgba(4, 7, 14, .92)'; x.fillRect(px, py, w, h); x.fillStyle = ELEMENTS[SPECIES[t.gate.sp].el].color; x.fillRect(px, py, 9.4 * f, h);
         x.strokeStyle = soon ? `rgba(255, 70, 90, ${0.55 + beat * 0.45})` : 'rgba(150, 190, 240, .5)'; x.lineWidth = soon ? 1 : 0.5; x.strokeRect(px, py, w, h);
-        if (t.gate.twist) { x.strokeStyle = '#ffcf7d'; x.lineWidth = 0.9; x.strokeRect(px - 1.1, py - 1.1, w + 2.2, h + 2.2); }
+        if (t.gate.twist) { x.strokeStyle = '#bda6ff'; x.lineWidth = 0.9; x.strokeRect(px - 1.1, py - 1.1, w + 2.2, h + 2.2); }
         text(RANKS[t.gate.rank], px + 4.7 * f, py + 7.1 * f, 7.6 * f, '#0a0d14'); text(`${t.gate.days}d`, px + 15.1 * f, py + 7 * f, 7.2 * f, soon ? '#ff98a2' : '#e8effb');
       });
     }

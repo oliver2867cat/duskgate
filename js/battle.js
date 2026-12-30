@@ -57,6 +57,11 @@ export const POISE = { elite: 2, boss: 3, sovereign: 4 }, OPEN = 1.5;
 // mirror: does next what you did last.
 export const TOLL = 0.22, COUNT = 0.2, COUNT_MAX = 5, TURNS = { flame: 'candle', thorn: 'briar', stone: 'golem', storm: 'duelist', tide: 'angler' };
 export function teach(e, trick) { Object.assign(e, { trick, beat: 1, count: 0 }); if (trick === 'brace' || trick === 'mirror') e.pip = e.pips = 2; return e; }
+// Takes health away, and says if a crown held: each does so once, at half its health, and nothing more gets through until the round is over.
+function wound(u, n) {
+  const half = Math.ceil(u.max / 2), held = !!u.hold && u.hp >= half && u.hp - n <= half;
+  u.hp = held ? half : Math.max(0, u.hp - n); if (held) u.held = true; return held;
+}
 const stance = (from, to) => (to.trick === 'brace' && !to.st.open ? 0.5 : 1) * (from.trick === 'tally' ? 1 + COUNT * from.count : 1);
 
 // Every shadow has a record of what it has done.
@@ -91,6 +96,11 @@ export function expected(S, from, to, move) {
   return Math.max(1, move.power * (a * a) / (a + d) * matchup(S, move.el, to) * (to.st.open ? OPEN : 1) * stance(from, to)) * (move.hits || 1);
 }
 
+// The skills that hurt: who strikes, and with what. The screen shows what that comes to.
+const BLOWS = { cut: () => 0.95, brand: e => e.hp < e.max * 0.35 ? 3.9 : 1.3, eclipse: () => 3.2 };
+const blows = (B, id) => id === 'legion' ? B.party.filter(u => u.ref !== 'hunter' && u.hp > 0).map(u => [u, { id: 'cut', power: 0.95, el: u.el }]) : BLOWS[id] ? [[B.party.find(u => u.ref === 'hunter'), { id: 'cut', power: BLOWS[id](B.enemy), el: null }]] : [];
+export const skillBlow = (S, B, id) => blows(B, id).reduce((n, [u, m]) => n + expected(S, u, B.enemy, m), 0);
+
 // A guard goes up before anything else that round, on both sides. Only moves that always go first are quicker.
 const GUARDED = 0.4;
 export const held = (B, move) => B.intent === 'guard' && !B.enemy.st.stun && !move.first ? GUARDED : 1;
@@ -99,7 +109,7 @@ export const held = (B, move) => B.intent === 'guard' && !B.enemy.st.stun && !mo
 
 function snap(B) {
   const p = B.party[B.lead];
-  return { lead: B.lead, ehp: B.enemy.hp, eshield: Math.round(B.enemy.st.shield), php: p.hp, pshield: Math.round(p.st.shield), pip: B.enemy.pip, open: B.enemy.st.open };
+  return { lead: B.lead, ehp: B.enemy.hp, eshield: Math.round(B.enemy.st.shield), php: p.hp, pshield: Math.round(p.st.shield), pip: B.enemy.pip, open: B.enemy.st.open, stun: B.enemy.st.stun };
 }
 function strike(S, B, ev, from, to, move, side) {
   let total = 0;
@@ -110,12 +120,13 @@ function strike(S, B, ev, from, to, move, side) {
     const crit = chance(S, (side === 'p' ? critChance(S) : 0.05) + (move.crit || 0));
     let n = expected(S, from, to, { ...move, hits: 1 }) * (0.93 + rnd(S) * 0.14) * (crit ? 1.6 : 1) * (to.guard ? GUARDED : 1);
     n = Math.max(1, Math.round(n));
-    const soak = Math.min(to.st.shield, n);
+    const soak = Math.min(to.st.shield, n), before = to.held;
     to.st.shield -= soak;
-    to.hp = Math.max(0, to.hp - (n - soak));
+    const held = wound(to, n - soak);
     total += n;
     if (side === 'p' && m > 1) bump(S, 'strong');
-    ev.push({ t: 'hit', side, n, crit, eff: m > 1 ? 1 : m < 1 ? -1 : 0, el: move.el, ...snap(B) });
+    if (!(held && before)) ev.push({ t: 'hit', side, n, crit, eff: m > 1 ? 1 : m < 1 ? -1 : 0, el: move.el, ...snap(B) });
+    if (held) { ev.push({ t: 'hold', ...snap(B) }); break; }
   }
   return total;
 }
@@ -255,8 +266,8 @@ function endRound(S, B, ev, onKill) {
   for (const [u, side] of [[e, 'e'], [p, 'p']]) {
     if (u.st.burn > 0 && u.hp > 0) {
       const n = u.st.burnDmg;
-      u.hp = Math.max(0, u.hp - n); u.st.burn--;
-      ev.push({ t: 'burn', side, n, ...snap(B) });
+      const held = wound(u, n); u.st.burn--;
+      ev.push({ t: 'burn', side, n, ...snap(B) }); if (held) ev.push({ t: 'hold', ...snap(B) });
     }
   }
   const res = (e.hp <= 0 || (p.hp <= 0 && B.phase !== 'replace')) ? settle(S, B, ev, onKill) : null;
@@ -268,7 +279,8 @@ function endRound(S, B, ev, onKill) {
     for (const k of ['weak', 'sunder', 'rally']) if (u.st[k] > 0) u.st[k]--;
     if (u.st.open > 0 && !--u.st.open) u.pip = u.pips; // it finds its feet
   }
-  if (e.trick && e === B.enemy && !B.fresh) { // its clock, unless it has only just stepped up
+  if (e.trick && e === B.enemy && !B.fresh) { // its clock, unless it has only just stepped up. A crown that held does at once what it is known for.
+    if (e.held) { e.hold = e.held = false; if (e.trick === 'tally') e.count += 3; else e.beat = e.trick === 'toll' ? 2 : 3; }
     if (e.trick === 'turn' && e.beat === 3) turnCoat(B, ev);
     e.beat = e.beat % 3 + 1; e.count = Math.min(COUNT_MAX, e.count + 1);
   }
@@ -296,12 +308,12 @@ export function battleAct(S, B, a, onKill) {
     if (B.skillUsed) return { err: 'One skill per round.' };
     if (B.mana < sk.cost) return { err: 'Not enough mana.' };
     if (a.id === 'rise' && (S.raid.riseUsed || !B.party.some(u => u.hp <= 0))) return { err: S.raid.riseUsed ? 'Already used in this raid.' : 'Nobody has fallen.' };
-    const h = B.party.find(u => u.ref === 'hunter'), e = B.enemy;
+    const e = B.enemy, hits = blows(B, a.id); let hard = false;
     B.mana -= sk.cost; B.skillUsed = true; bump(S, 'skill');
     ev.push({ t: 'skill', name: sk.name, id: a.id });
-    const cut = power => strike(S, B, ev, h, e, { id: 'cut', name: sk.name, power, el: null }, 'p');
-    if (['cut', 'brand', 'legion', 'eclipse'].includes(a.id)) B.struck = true;
-    if (a.id === 'cut') cut(0.95);
+    if (hits.length) B.struck = true;
+    for (const [u, m] of hits) if (e.hp > 0) { strike(S, B, ev, u, e, m, 'p'); hard ||= matchup(S, m.el, e) > 1; }
+    if (hard) shake(B, ev);
     if (a.id === 'step') { p.st.dodge = 1; ev.push({ t: 'status', s: 'Ready to dodge', side: 'p', ...snap(B) }); }
     if (a.id === 'mend') heal(B, ev, p, p.max * 0.35, 'p');
     if (a.id === 'sunder') { e.st.sunder = 3; ev.push({ t: 'status', s: 'Sundered', side: 'e', ...snap(B) }); }
@@ -309,9 +321,6 @@ export function battleAct(S, B, a, onKill) {
     if (a.id === 'relay') B.freeSwap = true;
     if (a.id === 'silence') { B.intent = 'none'; e.wind = false; ev.push({ t: 'status', s: 'Silenced', side: 'e', ...snap(B) }); }
     if (a.id === 'rise') { const f = B.party.find(u => u.hp <= 0); f.hp = Math.round(f.max / 2); f.st = fresh(); S.raid.riseUsed = true; ev.push({ t: 'text', s: `${f.name} rises again` }); }
-    if (a.id === 'brand') cut(e.hp < e.max * 0.35 ? 3.9 : 1.3);
-    if (a.id === 'legion') { let hard = false; for (const u of B.party) if (u.ref !== 'hunter' && u.hp > 0 && e.hp > 0) { strike(S, B, ev, u, e, { id: 'cut', power: 0.95, el: u.el }, 'p'); hard ||= matchup(S, u.el, e) > 1; } if (hard) shake(B, ev); }
-    if (a.id === 'eclipse') cut(3.2);
     if (e.hp <= 0) {
       const res = settle(S, B, ev, onKill);
       if (res) return { ev, res };
@@ -323,7 +332,7 @@ export function battleAct(S, B, a, onKill) {
   if (a.type === 'swap') {
     const u = B.party[a.k];
     if (!u || u.hp <= 0 || a.k === B.lead) return { err: 'They cannot step in.' };
-    p.st.shield = 0; p.guard = false;
+    p.st.shield = p.st.stun = 0; p.guard = false; // stepping back has cost the turn already
     B.lead = a.k; B.enemy.count = 0; bump(S, 'swap');
     ev.push({ t: 'enter', ...snap(B) });
     if (B.freeSwap) { B.freeSwap = false; return { ev, res: null }; }
@@ -333,12 +342,13 @@ export function battleAct(S, B, a, onKill) {
     if (mine.locked) return { err: 'Unlocked by evolving.' };
     if (p.cd[mine.id]) return { err: 'Still recovering.' };
   }
-  B.fresh = false; B.last = mine ? { id: mine.id === 'guard' && B.struck ? 'strike' : mine.id, el: mine.el } : null; B.struck = false; // hurting it from behind a guard is a blow all the same
+  const { struck } = B; B.fresh = B.struck = false; B.last = null;
   const me = B.party[B.lead];
   const first = !mine || mine.id === 'guard' || mine.first || (me.spd >= B.enemy.spd && held(B, mine) === 1);
   const act = () => {
     if (!mine || me.hp <= 0 || B.enemy.hp <= 0) return;
     if (me.st.stun) { me.st.stun = 0; ev.push({ t: 'text', s: `${me.name} ${me.ref === 'hunter' ? 'are' : 'is'} stunned` }); return; }
+    B.last = { id: mine.id === 'guard' && struck ? 'strike' : mine.id, el: mine.el }; // hurting it from behind a guard is a blow all the same
     useMove(S, B, ev, me, B.enemy, mine, 'p');
     if (mine.id === 'guard') { B.mana = Math.min(manaMax(S), B.mana + 2); bump(S, 'guard'); }
   };

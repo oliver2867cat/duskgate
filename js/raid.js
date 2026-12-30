@@ -140,7 +140,7 @@ function bossRoom(S) {
     const cut = 1 - muster(S).cut;
     fight(S, ['duelist', 'golem', 'candle'].map((sp, k) => {
       const u = enemyUnit(S, sp, 2, R.lv, 'sovereign', 'Dusk Sovereign');
-      u.crown = 3 - k; teach(u, ['tally', 'toll', 'turn'][k]); u.max = Math.round(u.max * cut * (k === 2 ? 1.15 : 1)); u.hp = u.max;
+      u.crown = 3 - k; u.hold = true; teach(u, ['tally', 'toll', 'turn'][k]); u.max = Math.round(u.max * cut * (k === 2 ? 1.15 : 1)); u.hp = u.max;
       return u;
     }));
     return;
@@ -199,7 +199,7 @@ function bossDown(S, e) {
   }
   if (R.kind === 'siege') {
     const r = rivalOf(S, R.rival);
-    t.owner = 0; if (!t.gate?.story) t.gate = null; t.guard = null; r.power = Math.max(3, r.power - 2); like(r, -8);
+    t.owner = 0; t.since = S.day; if (!t.gate?.story) t.gate = null; t.guard = null; r.power = Math.max(3, r.power - 2); like(r, -8);
     if (t.i === r.seat) { const rest = owned(S, r.id); if (rest.length) r.seat = rest[0].i; }
     R.note = owned(S, r.id).length ? `${t.name} is yours.` : `${t.name} is yours. ${GUILDS[r.key].name} is no more.`;
     if (!owned(S, r.id).length) { r.stance = 'gone'; r.plan = null; }
@@ -210,6 +210,11 @@ function bossDown(S, e) {
   R.phase = 'done';
 }
 export function epilogue(S) { pay(S); S.raid = null; S.over = 'won'; }
+// The last choice once more. What you found in there is yours already.
+export function backToChair(S) {
+  const y = S.story; S.over = null; delete y.did.end; y.done = y.done.filter(id => id !== 'end');
+  S.raid = { kind: 'final', i: S.finale.tile, lv: sovereignLevel(S), sp: 'stag', rank: 5, title: 'The Last Gate', idx: 2, rooms: 2, phase: 'throne', won: true, loot: { gold: 0, ess: 0, ins: 0 }, party: [], lead: 0, battle: null, doors: null };
+}
 // It keeps half the harm of every try, and the way to it stays clear, so that nobody has to start over. There is always a fight left in it.
 const worn = S => S.map[S.raid.i].gate?.worn || 0;
 function bruise(S) { const R = S.raid, g = S.map[R.i].gate, e = R.battle?.enemy; if (g && e?.kind === 'boss') g.worn = Math.min(85, worn(S) + Math.round(50 * Math.max(0, 1 - worn(S) / 100 - e.hp / e.max))); }
@@ -236,20 +241,21 @@ export function bindChance(S, boost) {
 export const boostCost = S => Math.round(6 + S.raid.lv * 0.8);
 export function tryBind(S, boost) {
   const R = S.raid, b = R.bind;
-  if (!b.name && S.shadows.length >= cap(S)) return { err: 'No room. Release a shadow first.' };
+  if (b.up) return { err: 'It is up already. Somebody has to make room.' };
   if (boost && S.ess < boostCost(S)) return { err: 'Not enough essence.' };
   const p = bindChance(S, boost);
   if (boost) S.ess -= boostCost(S);
   b.tries--;
   const ok = chance(S, p);
-  if (ok) {
-    const sh = { id: S.nextId++, sp: b.sp, form: b.form, lv: b.lv, xp: 0, mettle: b.mettle, ...(b.name ? { name: b.name, from: R.story } : {}), deeds: { day: S.day, at: S.map[R.i].name } };
-    S.shadows.push(sh);
-    if (S.party.length < 3) S.party.push(sh.id);
-    if (!S.seen.includes(b.sp)) { S.seen.push(b.sp); S.hunter.points++; R.fresh = true; }
-    S.stats.bound++;
-    R.bound = sh.id;
-  }
-  if (ok || !b.tries) R.phase = 'done';
+  if (ok) { if (!b.name && S.shadows.length >= cap(S)) b.up = true; else join(S); } // in a full hall it stands there until you have chosen who goes
+  else if (!b.tries) R.phase = 'done';
   return { ev: [{ t: 'bind', ok, left: b.tries }] };
+}
+// What you raised is yours.
+export function join(S) {
+  const R = S.raid, b = R.bind, sh = { id: S.nextId++, sp: b.sp, form: b.form, lv: b.lv, xp: 0, mettle: b.mettle, ...(b.name ? { name: b.name, from: R.story } : {}), deeds: { day: S.day, at: S.map[R.i].name } };
+  S.shadows.push(sh);
+  if (S.party.length < 3) S.party.push(sh.id);
+  if (!S.seen.includes(b.sp)) { S.seen.push(b.sp); S.hunter.points++; R.fresh = true; }
+  S.stats.bound++; R.bound = sh.id; R.phase = 'done';
 }
