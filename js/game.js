@@ -1,5 +1,5 @@
 // The whole game as one JSON state and one function, act(state, action).
-import { SPECIES, GUILDS, SKILLS, TECH, TECH_COST, TERRAIN, BUILDINGS, QUESTS, LEVELS, EVOLVE_LEVEL, EVOLVE_COST, STATS, GEAR, TEMPER_COST, gearCost, absorbCost, studyCost, FINAL_DAY, LAST_DAY, rankOf } from './data.js';
+import { SPECIES, GUILDS, SKILLS, TECH, TECH_COST, TERRAIN, BUILDINGS, QUESTS, LEVELS, EVOLVE_LEVEL, EVOLVE_COST, STATS, GEAR, SKILL_PRICE, CROWN, TEMPER_COST, gearCost, absorbCost, studyCost, FINAL_DAY, LAST_DAY, rankOf } from './data.js';
 export { studyCost };
 import { int, pick, chance, shuffle } from './rng.js';
 import { xpNeed, levelUp, bump, shadowName, kindName } from './battle.js';
@@ -53,6 +53,9 @@ export const evolveLevel = (S, sh) => EVOLVE_LEVEL[sh.form] - (has(S, 'quick') ?
 export const evolveCost = (S, sh) => Math.round(EVOLVE_COST[sh.form] * (has(S, 'quick') ? 0.6 : 1));
 export const trainCost = sh => Math.round(4 + sh.lv * 1.3);
 export const releaseGain = sh => Math.round(5 + sh.lv * 1.2 + sh.form * 25);
+// The skills you did not choose where you have chosen. They can still be learned, for gold, and each one costs more than the last.
+export const passedOver = S => Object.keys(SKILLS).filter(k => !S.hunter.skills.includes(k) && S.hunter.skills.some(s => SKILLS[s].rank === SKILLS[k].rank));
+export const skillCost = S => SKILL_PRICE[0] + SKILL_PRICE[1] * (S.hunter.skills.length - new Set(S.hunter.skills.map(s => SKILLS[s].rank)).size);
 // Skill choices the hunter has earned but not made, as a rank number.
 export function skillDue(S) {
   for (let r = 1; r <= rankOf(S.hunter.lv); r++) if (!S.hunter.skills.some(s => SKILLS[s].rank === r)) return r;
@@ -107,7 +110,7 @@ const HOME = {
   send(S, a, ev) {
     const t = S.map[a.i], sh = shadow(S, a.id);
     need(t?.gate, 'No gate there.');
-    need(!t.gate.story, 'They will not go in there alone.');
+    need(!t.gate.story, 'They will not go in there alone.'); need(t.gate.twist !== 'crown', 'They will not go near a crown without you.');
     need(W.canReach(S, t), 'Too far away. Claim land next to it first.');
     const there = t.gate.sent || [], was = there.includes(sh.id);
     need(was || there.length < 3, 'Three at most.');
@@ -178,7 +181,8 @@ const HOME = {
   release(S, a, ev) { freeShadow(S, a.id, ev); },
   name(S, a) { const sh = shadow(S, a.id), n = cleanName(a.s); if (n) sh.name = n; else delete sh.name; },
   stat(S, a) { need(STATS[a.k], 'No such stat.'); const n = Math.min(a.n || 1, S.hunter.points); need(n > 0, 'No points to spend.'); S.hunter[a.k] += n; S.hunter.points -= n; },
-  skill(S, a) { const s = SKILLS[a.id]; need(s && s.rank === skillDue(S), 'Not available yet.'); S.hunter.skills.push(a.id); },
+  skill(S, a) { const s = SKILLS[a.id]; need(s && s.rank === skillDue(S), 'Not available yet.'); know(S, a.id); },
+  learn(S, a, ev) { need(passedOver(S).includes(a.id), 'Not available yet.'); pay(S, 'gold', skillCost(S)); know(S, a.id); ev.push({ t: 'toast', s: `You learned ${SKILLS[a.id].name}` }); },
   endDay(S, a, ev) {
     const { dread } = S, { news, got } = W.nextDay(S);
     S.tech.bank += got.ins;
@@ -197,6 +201,7 @@ const HOME = {
   },
   closeReport(S) { S.report = null; },
 };
+const know = (S, id) => { const all = Object.keys(SKILLS); S.hunter.skills.push(id); S.hunter.skills.sort((a, b) => all.indexOf(a) - all.indexOf(b)); };
 // Takes a shadow off whatever it is doing. Nobody leaves a post unnoticed.
 function recall(S, sh, ev) {
   const g = guardOf(S, sh), t = W.awayAt(S, sh);
@@ -287,6 +292,7 @@ export function validSave(S) {
     const here = id => S.shadows.some(s => s.id === id);
     S.party = S.party.filter(here); if ('read' in S.hunter && !(S.hunter.read >= 0)) delete S.hunter.read;
     if (S.beaten && !(typeof S.beaten === 'object' && Object.values(S.beaten).every(Number.isFinite))) delete S.beaten;
+    if ('crown' in S && !(S.crown && nums(S.crown, 'day', 'n', 'won') && S.crown.won >= 0 && S.crown.won <= CROWN.most)) delete S.crown;
     for (const t of S.map) { if (t.guard != null && !here(t.guard)) t.guard = null; if (t.gate?.sent) t.gate.sent = t.gate.sent.filter(here); }
     mendStory(S);
     return S;

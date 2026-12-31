@@ -72,6 +72,9 @@ export const STATS = {
   wil: { name: 'Will', text: 'Shadows hit harder, are easier to raise, and you hold more mana.' },
 };
 
+// What the first skill you passed over costs in gold, and how much more each one after it.
+export const SKILL_PRICE = [600, 300];
+
 // Bought with gold, without a limit. The name changes every 4 levels.
 export const GEAR = {
   blade: { name: 'Blade', per: 5, text: 'You and your skills hit harder', tiers: ['Chipped dagger', 'Gate-iron dagger', 'Fang of the deep', 'Nightglass edge', 'Crownbreaker'] },
@@ -100,7 +103,12 @@ export const TWISTS = {
   toll: { name: 'Tolling', text: 'Every third round hurts everyone. Triple essence.', after: 'bell', risk: 1, hp: 0.9, loot: { ess: 3 } },
   turn: { name: 'Turncoat', text: 'It becomes what beats you. A shadow of 3 stars or more.', after: 'understudy', risk: 1, hp: 1.1, stars: 3 },
   tally: { name: 'Reckoning', text: 'Swap often, or it hits ever harder. Double loot.', after: 'tally', risk: 1, hp: 1, loot: { gold: 2, ess: 2, ins: 2 } },
+  crown: { name: 'Crowned', text: 'Its splinter weakens the Sovereign.', rare: true, risk: 1, hp: 0.8, hold: true, stars: 3 },
 };
+// Late in a campaign the crowns of the Last Gate begin to come apart, and something turns up wearing a piece of one: from this day on,
+// every third day, until you have five. It does what that crown does, and it is as strong as you are at your best and a little more.
+export const CROWN = { from: 34, every: 3, most: 5, days: 6, more: 2, cut: 0.03, ways: { tally: 'It counts.', toll: 'It tolls.', turn: 'It changes.' }, hp: { tally: 1, toll: 1, turn: 1.2 } };
+export const twistText = (twist, way) => `${CROWN.ways[way] ? `${CROWN.ways[way]} ` : ''}${TWISTS[twist].text}`;
 
 export const TERRAIN = {
   plain: { name: 'Plains', gold: 8, ess: 0, ins: 0, def: 0 },
@@ -157,11 +165,15 @@ export const QUESTS = {
 // Above 1, bend keeps the middle gentler, because gear, stars and research come late.
 export const FOES = {
   bend: 1.6, king: 44,
-  hp: { fight: [0.85, 2.1], elite: [1.35, 3.5], boss: [1.7, 5], sovereign: [9, 9] },
+  hp: { fight: [0.85, 2.1], elite: [1.35, 3.5], boss: [1.7, 5], sovereign: [10.2, 10.2] },
   atk: { fight: [0.7, 1.5], elite: [0.8, 1.8], boss: [0.8, 1.9], sovereign: [2.4, 2.4] },
 };
 // Gate levels by day, and how much likelier a group is to close a gate for each shadow of the gate's own level.
 export const GATE_PACE = [2, 0.84];
+// Between these days gates begin to keep up with a hunter who is ahead of the calendar.
+export const KEEP_UP = [18, 30];
+// From then on, a foe this many levels above its day teaches as much as one can: otherwise the hard gates would make the last fight the easiest.
+export const TEACH = 3;
 export const SEND_EACH = 0.28;
 
 export const LEVELS = {

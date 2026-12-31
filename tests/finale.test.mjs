@@ -140,5 +140,5 @@ test('nobody enters the Last Gate by one tap: first you see what waits and who i
   const S = eve({ hask: 'kept' }), at = () => buttons(U.panel(S, S.finale.tile)); S.raids = 1;
   assert.ok(words(U.panel(S, S.finale.tile)).includes('The Last Gate')); assert.ok(!at().some(b => b.a?.type === 'final')); assert.ok(at().some(b => b.a?.ui === 'sheet' && b.a.type === 'last' && !b.off));
   const go = () => buttons(U.sheet(S, { type: 'last' }, {})).find(b => b.a?.type === 'final'); assert.equal(go().off, false); S.raids = 0; assert.equal(go().off, true); assert.ok(at().some(b => b.a?.type === 'last' && !b.off), 'looking is free');
-  S.raids = 1; ok(S, { type: 'final' }); assert.equal(U.sheet(S, { type: 'last' }, {}), ''); const T = newGame(4); assert.equal(U.sheet(T, { type: 'last' }, {}), '');
+  S.raids = 1; ok(S, { type: 'final' }); assert.equal(U.sheet(S, { type: 'last' }, {}), ''); const T = newGame(4); assert.ok(!buttons(U.sheet(T, { type: 'last' }, {})).some(b => b.a?.type === 'final'), 'before it opens there is only something to read'); assert.match(act(T, { type: 'final' }).err, /./);
 });

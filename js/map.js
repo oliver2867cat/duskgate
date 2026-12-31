@@ -88,7 +88,7 @@ function still(S, Z) {
 /* ---------- the moving part ---------- */
 
 let baseKey = '', base = null;
-const swords = typeof Path2D === 'undefined' ? null : new Path2D(PATHS.raid);
+const shape = name => typeof Path2D === 'undefined' ? null : new Path2D(PATHS[name]), swords = shape('raid'), crown = shape('crown');
 export function drawMap(cv, S, sel, tick) {
   if (!dimSheet) return;
   const key = S.map.map(t => `${t.owner}${t.ruin ? 'r' : ''}${t.b ? t.b.type + t.b.lv : ''}${t.gate ? 'g' : ''}${t.land ? t.terrain[0] : '.'}`).join() + S.rivals.map(r => r.seat + r.key).join() + (S.finale?.tile ?? '');
@@ -102,13 +102,14 @@ export function drawMap(cv, S, sel, tick) {
     if (!t.land) continue;
     const [cx, cy] = centre(t.i), last = S.finale?.tile === t.i, guard = t.guard && S.shadows.find(s => s.id === t.guard);
     if (last || t.gate) {
-      const tale = !last && !!t.gate.story, [name, color] = last ? ['gate-last', '#b04bff'] : tale ? ['gate-low', '#ffc05e'] : gateLook(t.gate.rank);
-      light(color, cx, cy + 3, last ? 26 : 19, last ? 17 : 12, 0.34 + beat * 0.28); put(x, sheet, name, cx, cy + 4, last ? 1.25 : 0.84); light(color, cx, cy - (last ? 14 : 8), last || tale ? 20 : 12, last || tale ? 22 : 14, (tale ? 0.2 : 0.10) + beat * 0.16);
+      const tale = !last && !!t.gate.story, worn = !last && t.gate.twist === 'crown', [name, color] = last ? ['gate-last', '#b04bff'] : tale ? ['gate-low', '#ffc05e'] : worn ? [gateLook(t.gate.rank)[0], '#b04bff'] : gateLook(t.gate.rank);
+      light(color, cx, cy + 3, last ? 26 : 19, last ? 17 : 12, 0.34 + beat * 0.28); put(x, sheet, name, cx, cy + 4, last ? 1.25 : 0.84); light(color, cx, cy - (last ? 14 : 8), last || tale || worn ? 20 : 12, last || tale || worn ? 22 : 14, (tale || worn ? 0.2 : 0.10) + beat * 0.16);
       marks.push(() => {
         if (last) { text('Last Gate', cx, cy + 14, 10, '#05080f', '700', '"Grenze Gotisch"'); text('Last Gate', cx, cy + 13.6, 10, '#efdcff', '700', '"Grenze Gotisch"'); return; }
         if (tale) { // the story waits here: a lozenge of gold with a mark in it, and no days, since it never bursts
           const r = 7.4 * f + beat * 0.8, py = cy - 12; x.beginPath(); x.moveTo(cx, py - r); x.lineTo(cx + r * 0.8, py); x.lineTo(cx, py + r); x.lineTo(cx - r * 0.8, py); x.closePath(); x.fillStyle = '#ffd07a'; x.strokeStyle = '#1a0f02'; x.lineWidth = 1.2; x.stroke(); x.fill(); text('!', cx, py + 3.6 * f, 10 * f, '#1a0f02'); return;
         }
+        if (worn && crown) { const k = (0.62 + beat * 0.05) * f; x.save(); x.translate(cx - 12 * k, cy - 11 - 12 * k); x.scale(k, k); x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#1c0730'; x.lineWidth = 5; x.stroke(crown); x.fillStyle = x.strokeStyle = '#efdcff'; x.lineWidth = 1.6; x.fill(crown); x.stroke(crown); x.restore(); } // something in there wears a piece of one
         const soon = t.gate.days <= 2, w = 21 * f, h = 9 * f, px = cx - w / 2, py = cy + 5.4; // rank on the element's colour, then days left
         x.fillStyle = 'rgba(4, 7, 14, .92)'; x.fillRect(px, py, w, h); x.fillStyle = ELEMENTS[SPECIES[t.gate.sp].el].color; x.fillRect(px, py, 9.4 * f, h);
         x.strokeStyle = soon ? `rgba(255, 70, 90, ${0.55 + beat * 0.45})` : 'rgba(150, 190, 240, .5)'; x.lineWidth = soon ? 1 : 0.5; x.strokeRect(px, py, w, h);

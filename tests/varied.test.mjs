@@ -140,7 +140,7 @@ test('what a gate of the story taught you comes back in others, and never before
   const roll = shut => { const S = strong(5), n = {}; S.story.shut = shut; const t = near(S); for (let k = 0; k < 1500; k++) { t.gate = null; W.openGate(S, t, 20); n[t.gate.twist || 'plain'] = (n[t.gate.twist || 'plain'] || 0) + 1; } return n; };
   const none = roll([]); for (const k in AFTER) { assert.ok(TWISTS[k], k); assert.ok(!none[k], `${k} before its time`); }
   for (const k in AFTER) { const n = roll([AFTER[k]]); assert.ok(n[k] > 60, `${k}: ${n[k]}`); for (const o in AFTER) if (o !== k) assert.ok(!n[o]); }
-  const all = roll(Object.keys(GATES)); assert.ok(none.plain > 1500 * .55 && none.plain < 1500 * .65, `${none.plain}`); assert.ok(all.plain > 1500 * .35 && all.plain < 1500 * .45, `${all.plain}`); for (const k in TWISTS) assert.ok(all[k] > 40, `${k} hardly ever comes: ${all[k]}`);
+  const all = roll(Object.keys(GATES)); assert.ok(none.plain > 1500 * .55 && none.plain < 1500 * .65, `${none.plain}`); assert.ok(all.plain > 1500 * .35 && all.plain < 1500 * .45, `${all.plain}`); for (const k in TWISTS) assert.ok(TWISTS[k].rare ? !all[k] : all[k] > 40, `${k} comes ${all[k]} times`);
 });
 
 test('such a gate says what its boss does, and its boss does it', () => {

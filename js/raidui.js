@@ -1,5 +1,5 @@
 // The raid screens and the playback of battle events.
-import { SPECIES, ELEMENTS, SKILLS, TWISTS, LAST_DAY } from './data.js';
+import { SPECIES, ELEMENTS, SKILLS, TWISTS, twistText, LAST_DAY } from './data.js';
 import { movesOf, enemyMove, expected, skillBlow, held, matchup, manaMax, shadowName, kindName, staggers, nextCoat, TOLL, BANDAGE, COUNT } from './battle.js';
 import { bindChance, boostCost, cap, storyPic } from './raid.js';
 import { formFor } from './world.js';
@@ -20,7 +20,7 @@ const states = u => `${u.rage ? '<span class="bad">Cornered</span>' : ''}${u.st.
 const pct = n => Math.round(n * 100);
 // How this one fights, for as long as it fights that way.
 const TRICK = {
-  brace: u => u.st.open ? '' : 'Braced: blows do half', toll: u => `It counts: ${['one', 'two', 'three'][u.beat - 1]}`, tally: u => u.count ? `Count ${u.count}: hits ${pct(u.count * COUNT)}% harder` : 'It starts to count',
+  brace: u => u.st.open ? '' : 'Braced: blows do half', toll: u => `Tolls on three: ${['one', 'two', 'three'][u.beat - 1]}`, tally: u => u.count ? `Count ${u.count}: hits ${pct(u.count * COUNT)}% harder` : 'It starts to count',
   turn: (u, front) => { const el = nextCoat(u, front); return u.beat < 3 ? `Can change in ${4 - u.beat} rounds` : el ? `${ELEMENTS[el].name} after this round` : `Stays ${ELEMENTS[u.el].name} for now`; }, mirror: () => 'Does what you did last',
 };
 const trick = (u, front) => { const s = u.trick && TRICK[u.trick](u, front); return s ? `<span class="trick">${s}</span>` : ''; };
@@ -55,7 +55,7 @@ export function raidView(S) {
 // Who is in the fight, how they are, and what the foe does next.
 function arena(S, R) {
   const B = R.battle, p = R.party[B.lead], e = B.enemy, [say, cls] = intentText(S, B);
-  return `<div class="stage"><div id="foe" class="unit ${e.crown ? 'crown' : e.kind !== 'fight' ? 'big' : ''}" style="--eyes:${EYES[(e.pic || e.sp).split('-')[0]] || 1}">${foeImg(e)}</div>${p.ref === 'hunter' ? '' : `<div id="you" class="unit">${heroImg(S)}</div>`}<div id="lead" class="unit" ${p.hp > 0 ? '' : 'style="visibility:hidden"'}>${unitImg(S, p)}</div><div id="foeinfo"><div id="foeplate" class="plate">${plate(e, true, p)}</div><div id="intent" class="${cls}">${say}</div></div><div id="leadplate" class="plate">${plate(p)}</div></div>`;
+  return `<div class="stage"><div id="foe" class="unit ${e.crown ? 'crown' : e.kind !== 'fight' ? 'big' : ''}${R.twist === 'crown' && e.kind === 'boss' ? ' worn' : ''}" style="--eyes:${EYES[(e.pic || e.sp).split('-')[0]] || 1}">${foeImg(e)}</div>${p.ref === 'hunter' ? '' : `<div id="you" class="unit">${heroImg(S)}</div>`}<div id="lead" class="unit" ${p.hp > 0 ? '' : 'style="visibility:hidden"'}>${unitImg(S, p)}</div><div id="foeinfo"><div id="foeplate" class="plate">${plate(e, true, p)}</div><div id="intent" class="${cls}">${say}</div></div><div id="leadplate" class="plate">${plate(p)}</div></div>`;
 }
 // The same while somebody talks about it.
 export const watched = S => `<div class="raid" data-who="fight" aria-hidden="true">${place(setOf(S.raid))}${raidbar(S.raid, true)}${arena(S, S.raid)}</div>`;
@@ -78,7 +78,7 @@ function atDoor(S, R) {
   if (R.kind === 'final') return last ? DOORS.final.last : DOORS.final.into;
   if (last) return R.story ? GATES[R.story].doors[2] : own ? own[1] : one(DOORS.last[R.sp]);
   if (R.idx) return `${R.story ? GATES[R.story].doors[1] : one(DOORS.on)} Choose one.`;
-  return `${R.story ? GATES[R.story].doors[0] : R.twist ? `${TWISTS[R.twist].name}. ${TWISTS[R.twist].text}` : own ? own[0] : one(DOORS.into[SPECIES[R.sp].el])} ${R.kind === 'field' ? 'Choose one.' : 'Choose a way in.'}`;
+  return `${R.story ? GATES[R.story].doors[0] : R.twist ? `${TWISTS[R.twist].name}. ${twistText(R.twist, R.way)}` : own ? own[0] : one(DOORS.into[SPECIES[R.sp].el])} ${R.kind === 'field' ? 'Choose one.' : 'Choose a way in.'}`;
 }
 function doors(S, R) {
   const boss = R.idx >= R.rooms, e = R.sp;

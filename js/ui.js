@@ -1,11 +1,11 @@
 // Home screens: map, shadows, hunter, research, guilds and the sheets that slide over them. Everything returns HTML text.
-import { SPECIES, ELEMENTS, SKILLS, STATS, TERRAIN, BUILDINGS, TECH, GUILDS, QUESTS, LEVELS, RANKS, GEAR, TWISTS, TEMPER_COST, EVOLVE_LEVEL, FINAL_DAY, LAST_DAY, WHEEL, gearCost, absorbCost, beatenBy, beats, rankOf } from './data.js';
+import { SPECIES, ELEMENTS, SKILLS, STATS, TERRAIN, BUILDINGS, TECH, GUILDS, QUESTS, LEVELS, RANKS, GEAR, SKILL_PRICE, TWISTS, CROWN, twistText, TEMPER_COST, EVOLVE_LEVEL, FINAL_DAY, LAST_DAY, WHEEL, gearCost, absorbCost, beatenBy, beats, rankOf } from './data.js';
 import { EVENTS, optionsOf, describe, possible } from './events.js';
 import { soundOn } from './sound.js';
 import * as W from './world.js';
 import { cap, muster, sovereignLevel, heroForm, storyPic, list } from './raid.js';
 import { hunterStats, shadowStats, shadowName, kindName, shadowUnit, movesOf, xpNeed, manaMax, critChance, gearUp } from './battle.js';
-import { techCost, techOpen, studyCost, evolveLevel, evolveCost, trainCost, releaseGain, skillDue, guardOf, questsDone, score, encodeSave } from './game.js';
+import { techCost, techOpen, studyCost, evolveLevel, evolveCost, trainCost, releaseGain, skillDue, passedOver, skillCost, guardOf, questsDone, score, encodeSave } from './game.js';
 import { icon } from './icons.js';
 import { ownerColor } from './map.js';
 import { ENDINGS, WHO, GATES } from './script.js';
@@ -48,10 +48,13 @@ export function advice(S) {
   if (plan) return `${GUILDS[plan.key].name} is marching on ${esc(S.map[plan.plan.i].name)}. Post a guard or meet them in the field.`;
   const gate = land.find(t => t.gate && t.gate.days <= 2);
   if (gate) return `The gate at ${esc(gate.name)} bursts in ${plural(gate.gate.days, 'day')}.`;
+  const worn = S.raids && S.map.find(t => t.gate?.twist === 'crown' && W.canReach(S, t));
+  if (worn) return `The gate at ${esc(worn.name)} is crowned. Take the splinter out of it, and the Dusk Sovereign weakens.`;
   if (land.length < 3 && S.map.some(t => t.owner === -1 && t.land && !t.gate && W.touches(S, t) && S.gold >= W.claimCost(S, t))) return 'You can afford more land. Tap a region next to yours and claim it.';
   if (S.shadows.some(sh => sh.form < 2 && sh.lv >= evolveLevel(S, sh) && S.ess >= evolveCost(S, sh))) return 'One of your shadows can evolve. Open Shadows.';
   if (S.day > 2 && Object.values(S.hunter.gear).every(n => !n) && S.gold >= gearCost(0)) return 'You can afford better gear. Open Hunter.';
-  if (!S.raids && S.shadows.some(s => idle(S, s)) && S.map.some(t => t.gate && !t.gate.sent?.length && W.canReach(S, t))) return 'Out of raids, but not of shadows. Tap a gate and send the ones who are resting.';
+  if (passedOver(S).length && skillCost(S) === SKILL_PRICE[0] && S.gold >= SKILL_PRICE[0]) return 'You can afford a skill that you passed over. Open Hunter.'; // once: whoever does not want it is not asked again
+  if (!S.raids && S.shadows.some(s => idle(S, s)) && S.map.some(t => t.gate && !t.gate.sent?.length && t.gate.twist !== 'crown' && W.canReach(S, t))) return 'Out of raids, but not of shadows. Tap a gate and send the ones who are resting.';
   if (!S.raids) return 'You are out of raids today. End the day to rest.';
   return null;
 }
@@ -65,12 +68,13 @@ export const badges = S => ({
 
 // How long you have. The top of the map says it, and the title screen when you come back.
 const STORY = S => S.over ? 'Your story' : 'The story so far';
-export const clock = S => S.day < FINAL_DAY ? `Last Gate opens in ${plural(FINAL_DAY - S.day, 'day')}` : `${S.day < LAST_DAY ? plural(LAST_DAY - S.day, 'more day') : 'Last day'} to close the Last Gate`;
+export const clock = S => S.day < FINAL_DAY ? `Last Gate in ${plural(FINAL_DAY - S.day, 'day')}` : `Last Gate: ${S.day < LAST_DAY ? plural(LAST_DAY - S.day, 'more day') : 'last day'}`;
+const timeLeft = S => S.day < FINAL_DAY ? `The Last Gate opens in ${plural(FINAL_DAY - S.day, 'day')}.` : `${S.day < LAST_DAY ? plural(LAST_DAY - S.day, 'more day') : 'Last day'} to close the Last Gate.`;
 // A number with its picture. The name and "a day" are there for people who listen to the screen.
 const sum = (pic, name, n, inc, cls = '') => `<span class="${cls}">${icon(pic)}<span class="sr">${name} </span>${n}${inc == null ? '' : `<small>+${inc}<span class="sr"> a day</span></small>`}</span>`;
 export function hud(S, env = {}) {
   const inc = W.income(S), max = Math.max(S.raids, W.raidsADay(S));
-  return `<header class="hud"><div class="row spread"><span class="day">Day ${S.day}</span><span class="small ${S.finale || env.unsaved ? 'bad' : 'mute'}">${env.unsaved ? 'Not saving. Open the menu.' : clock(S)}</span>${btn({ ui: 'sheet', type: 'menu' }, icon('menu'), 'plain').replace('<button', '<button aria-label="Menu"')}</div>
+  return `<header class="hud"><div class="row spread"><span class="day">Day ${S.day}</span>${env.unsaved ? btn({ ui: 'sheet', type: 'menu' }, 'Not saving. Open the menu.', 'plain clock bad') : btn({ ui: 'sheet', type: 'last' }, clock(S), `plain clock ${S.finale ? 'bad' : ''}`)}${btn({ ui: 'sheet', type: 'menu' }, icon('menu'), 'plain').replace('<button', '<button aria-label="Menu"')}</div>
   <div class="res">${sum('gold', 'Gold', S.gold, inc.gold, 'sun')}${sum('ess', 'Essence', S.ess, inc.ess, 'ice')}${sum('ins', 'Insight', S.tech.bank, inc.ins)}${sum('dread', 'Dread', S.dread, null, 'bad')}<span role="img" aria-label="${plural(S.raids, 'raid')} left today">${icon('raid')}<span class="pips">${Array.from({ length: max }, (_, k) => `<i class="${k < S.raids ? 'on' : ''}"></i>`).join('')}</span></span></div></header>`;
 }
 export function nav(S, tab) {
@@ -109,10 +113,11 @@ export function panel(S, sel) {
     acts.push(btn({ type: 'gate', i: t.i }, S.raids ? 'Go in' : 'No raids left', 'gate', !S.raids));
   } else if (g) {
     const s = SPECIES[g.sp], [word, cls] = g.first ? ['Faint', 'ice'] : danger(S, g.lv, g.twist, s.el), can = W.canReach(S, t), good = beatenBy(s.el), helps = all => all.filter(sh => elOf(sh) === good).sort((a, b) => b.lv - a.lv)[0], by = helps(inParty(S)), rests = by ? null : helps(S.shadows.filter(sh => idle(S, sh)));
-    const w = mine && W.worth(S, t), cost = w && [['gold', 'gold'], ['ess', 'essence'], ['ins', 'insight']].filter(([k]) => w[k]).map(([k, n]) => `−${w[k]} ${n}`);
-    h += `<div class="foe">${img(g.sp, W.formFor(g.lv))}<div class="facts"><div class="row wrap">${elTag(s.el)}<b class="small ${cls}">${word}</b><span class="small mute">Level ${g.lv}</span></div><p class="small">${ELEMENTS[good].name} beats it.${by || rests ? ` ${esc(shadowName(by || rests))} is ${by ? 'with you' : 'resting'}.` : ''}</p>${g.twist ? `<p class="small"><b class="violet">${TWISTS[g.twist].name}.</b> ${TWISTS[g.twist].text}</p>` : ''}${cost ? `<p class="small bad">Until it is closed: ${cost.length ? `${list(cost)} a day${t.b?.type === 'yard' ? ', and nobody trains here' : ''}` : 'nobody trains here'}.</p>` : ''}</div></div>`;
+    const crown = g.twist === 'crown', w = mine && W.worth(S, t), cost = w && [['gold', 'gold'], ['ess', 'essence'], ['ins', 'insight']].filter(([k]) => w[k]).map(([k, n]) => `−${w[k]} ${n}`);
+    h += `<div class="foe">${img(g.sp, W.formFor(g.lv))}<div class="facts"><div class="row wrap">${elTag(s.el)}<b class="small ${cls}">${word}</b><span class="small mute">Level ${g.lv}</span></div><p class="small">${ELEMENTS[good].name} beats it.${cost && crown ? ` <span class="bad">${cost.length ? `${cost.join(', ')} a day.` : ''}${t.b?.type === 'yard' ? ' Nobody trains here.' : ''}</span>` : by || rests ? ` ${esc(shadowName(by || rests))} is ${by ? 'with you' : 'resting'}.` : ''}</p>${g.twist ? `<p class="small"><b class="violet">${TWISTS[g.twist].name}.</b> ${twistText(g.twist, g.way)}</p>` : ''}${cost && !crown ? `<p class="small bad">Until it is closed: ${cost.length ? `${list(cost)} a day${t.b?.type === 'yard' ? ', and nobody trains here' : ''}` : 'nobody trains here'}.</p>` : ''}</div></div>`;
     acts.push(btn({ type: 'gate', i: t.i }, !can ? 'Too far to raid' : S.raids ? 'Raid' : 'No raids left', 'gate', !can || !S.raids, can ? '' : 'Claim land beside it'));
-    if (can && (g.sent?.length || S.shadows.length > S.party.length)) acts.push(btn({ ui: 'sheet', type: 'send', i: t.i }, g.sent?.length ? `${g.sent.length} sent` : 'Send shadows', g.sent?.length ? 'cold' : '', false, g.sent?.length ? `${Math.round(W.sendOdds(S, t) * 100)}% chance` : ''));
+    if (crown && can) acts.push(btn({ ui: 'close' }, 'Shadows refuse', '', true));
+    else if (can && (g.sent?.length || S.shadows.length > S.party.length)) acts.push(btn({ ui: 'sheet', type: 'send', i: t.i }, g.sent?.length ? `${g.sent.length} sent` : 'Send shadows', g.sent?.length ? 'cold' : '', false, g.sent?.length ? `${Math.round(W.sendOdds(S, t) * 100)}% chance` : ''));
   } else {
     h += `<p class="small mute">${TERRAIN[t.terrain].name}. ${gives} a day${mine ? '' : ' if you hold it'}.${t.b ? ` ${BUILDINGS[t.b.type].name} ${t.b.lv}: ${W.buildingValue(t)}${BUILDINGS[t.b.type].unit[0] === '%' ? '' : ' '}${BUILDINGS[t.b.type].unit}.` : ''}</p>`;
     if (t.owner === -1 && W.touches(S, t)) acts.push(btn({ type: 'claim', i: t.i }, 'Claim', 'go', S.gold < W.claimCost(S, t), `${W.claimCost(S, t)} gold`));
@@ -165,10 +170,10 @@ function shadowSheet(S, id) {
 
 /* ---------- hunter ---------- */
 
-const skillChoice = due => `${Object.keys(SKILLS).filter(k => SKILLS[k].rank === due).map(k => btn({ type: 'skill', id: k }, SKILLS[k].name, 'cold', false, `${SKILLS[k].text} ${SKILLS[k].cost} mana.`)).join('')}<small class="mute">You keep this one for the whole campaign.</small>`;
+const skillChoice = due => `${Object.keys(SKILLS).filter(k => SKILLS[k].rank === due).map(k => btn({ type: 'skill', id: k }, SKILLS[k].name, 'cold', false, `${SKILLS[k].text} ${SKILLS[k].cost} mana.`)).join('')}<small class="mute">You keep it for the whole campaign. The other one can be learned later, for gold.</small>`;
 const heroTop = (S, title, under) => `<div class="portrait">${place('storm')}${heroImg(S)}${close}<div class="who"><h2>${title}</h2>${under}</div></div>`;
 export function hunterView(S) {
-  const h = S.hunter, st = hunterStats(S), rank = rankOf(h.lv), due = skillDue(S);
+  const h = S.hunter, st = hunterStats(S), rank = rankOf(h.lv), due = skillDue(S), missed = passedOver(S), fee = skillCost(S);
   const effect = { str: `Attack ${Math.round(st.atk)}`, vit: `Health ${st.hp}, defence ${Math.round(st.def)}`, agi: `Critical ${Math.round(critChance(S) * 100)}%, speed ${Math.round(st.spd)}`, wil: `Mana ${manaMax(S)}, shadows +${Math.round(h.wil * 0.6)}% attack` };
   return `<main><div class="portrait">${place('storm')}${heroImg(S)}<div class="who"><h2>${RANKS[rank]}-rank hunter</h2><div class="row spread"><span class="n">Level ${h.lv}</span><small>${rank < 5 ? `${RANKS[rank + 1]}-rank at level ${[8, 16, 24, 32, 40][rank]}` : 'Highest rank'}</small></div>${bar(h.xp, xpNeed(h.lv), 'var(--sun)')}</div></div>
   ${due ? `<section class="stack"><h2>Choose a skill</h2>${skillChoice(due)}</section>` : ''}
@@ -176,7 +181,8 @@ export function hunterView(S) {
   ${Object.entries(STATS).map(([k, s]) => `<div class="item stat"><div><h3>${s.name}</h3><small class="mute">${s.text}</small><br><small class="ice">${effect[k]}</small></div><span class="n">${h[k]}</span>${btn({ type: 'stat', k }, '+', h.points ? 'go' : '', !h.points).replace('<button', `<button aria-label="Add a point to ${s.name}"`)}</div>`).join('')}
   ${btn({ type: 'absorb' }, 'Take in essence', '', S.ess < absorbCost(h.fed), `1 stat point for ${absorbCost(h.fed)} of your ${S.ess} essence`)}
   <h2>Gear</h2>${Object.entries(GEAR).map(([k, g]) => { const n = h.gear[k], cost = gearCost(n), can = S.gold >= cost; return `<div class="item stat gear"><div><h3>${g.tiers[Math.min(4, Math.floor(n / 4))]}</h3><small class="mute">${g.text}</small><br><small class="ice">${g.name} ${n}, +${Math.round((gearUp(S, k) - 1) * 100)}%</small></div>${btn({ type: 'gear', k }, `${icon('gold')} ${cost}`, can ? 'go' : '', !can, `+${g.per}%`).replace('<button', `<button aria-label="Improve ${g.name} for ${cost} gold"`)}</div>`; }).join('')}
-  <h2>Skills</h2>${h.skills.map(k => `<div class="item"><div class="row spread"><h3>${SKILLS[k].name}</h3><span class="ice small">${SKILLS[k].cost} mana</span></div><small class="mute">${SKILLS[k].text}</small></div>`).join('')}<small class="mute">You can use one skill each round without losing your turn. A new choice comes with each rank.</small></main>`;
+  <h2>Skills</h2>${h.skills.map(k => `<div class="item"><div class="row spread"><h3>${SKILLS[k].name}</h3><span class="ice small">${SKILLS[k].cost} mana</span></div><small class="mute">${SKILLS[k].text}</small></div>`).join('')}<small class="mute">You can use one skill each round without losing your turn. A new choice comes with each rank.</small>
+  ${missed.length ? `<h2>Skills you passed over</h2>${missed.map(k => `<div class="item stat gear"><div><h3>${SKILLS[k].name}</h3><small class="mute">${SKILLS[k].text} ${SKILLS[k].cost} mana.</small></div>${btn({ type: 'learn', id: k }, `${icon('gold')} ${fee}`, S.gold >= fee ? 'go' : '', S.gold < fee).replace('<button', `<button aria-label="Learn ${SKILLS[k].name} for ${fee} gold"`)}</div>`).join('')}<small class="mute">Each one you learn makes the next one dearer.</small>` : ''}</main>`;
 }
 
 /* ---------- research ---------- */
@@ -239,10 +245,16 @@ const SHEETS = {
     return `<header><div><h2>Guard ${esc(t.name)}</h2><small class="mute">Guards add their strength to the defence and slowly gain levels. They cannot raid.</small></div>${close}</header>${t.guard ? btn({ type: 'guard', i: t.i, id: null }, 'Call the guard home') : ''}${free.length ? `<div class="grid">${free.map(sh => card(S, sh, { type: 'guard', i: t.i, id: sh.id }, S.party.includes(sh.id) ? 'In party' : '')).join('')}</div>` : '<p>You have no other shadows. Raise more from gate bosses.</p>'}`;
   },
   last(S) {
-    if (!S.finale || S.raid) return null;
+    if (S.raid) return null;
+    const open = !!S.finale, lv = sovereignLevel(S), more = [
+      W.owned(S).length * 0.012 < 0.25 && ['Each region you add', '+1.2% health and attack'],
+      S.rivals.some(r => !['ally', 'gone'].includes(r.stance)) && ['Each guild allied with you', '−10% Sovereign health'],
+      S.shadows.filter(s => s.name).length < 5 && ['Each shadow with a name, up to five', '+1% health'],
+      (S.crown?.won || 0) < CROWN.most && [S.day < CROWN.from ? `Each splinter of its crowns, from day ${CROWN.from} on` : `Each splinter of its crowns, up to ${['', 'one', 'two', 'three', 'four', 'five'][CROWN.most]}`, `−${CROWN.cut * 100}% Sovereign health`]].filter(Boolean);
+    const rows = list => `<div class="with">${list.map(([a, b]) => `<div class="row spread"><span>${esc(a)}</span><b class="ice">${b}</b></div>`).join('')}</div>`;
     const m = muster(S), n = W.owned(S).length, pct = k => `${Math.round(k * 100)}%`, who = [[n > 1 ? `Your ${n} regions` : `Your region`, `+${pct(m.land)} health and attack`], ...m.allies ? [[m.allies > 1 ? `${m.allies} allied guilds` : 'An allied guild', `−${pct(m.allies * 0.1)} Sovereign health`]] : [], ...m.who];
-    return `<div class="portrait">${place('final')}${img('sovereign', 0, 'final')}${close}<div class="who"><h2>The Dusk Sovereign</h2><p class="small">Level ${sovereignLevel(S)}. It wears three crowns, each with an element of its own. Each holds once, at half its health.</p></div></div>
-    <h3>Who is with you</h3><div class="with">${who.map(([a, b]) => `<div class="row spread"><span>${esc(a)}</span><b class="ice">${b}</b></div>`).join('')}</div>${m.allies ? '' : '<p class="small mute">Every guild allied with you would take 10% off its health.</p>'}<div class="row">${btn({ ui: 'close' }, 'Not yet')}${btn({ type: 'final' }, 'Enter the Last Gate', 'gate', !S.raids, S.raids ? '' : 'No raids left today')}</div>`;
+    return `<div class="portrait${open ? '' : ' shut'}">${place('final')}${img('sovereign', 0, 'final')}${close}<div class="who"><h2>${open ? 'The Dusk Sovereign' : 'The Last Gate'}</h2><p class="small">${open ? `Level ${lv}. It wears three crowns, each with an element of its own. Each holds once, at half its health.` : `It opens in ${plural(FINAL_DAY - S.day, 'day')}, and you have until day ${LAST_DAY} to close it. What waits inside is level ${lv}.`}</p></div></div>
+    <h3>Who is with you</h3>${rows(who)}${open ? `<div class="row">${btn({ ui: 'close' }, 'Not yet')}${btn({ type: 'final' }, 'Enter the Last Gate', 'gate', !S.raids, S.raids ? '' : 'No raids left today')}</div>` : ''}${more.length ? `<h3>What would help</h3>${rows(more)}` : ''}`;
   },
   event(S) {
     if (!S.event) return null;
@@ -259,7 +271,7 @@ const SHEETS = {
   },
   report(S) {
     const R = S.report;
-    return `<header><h2>Day ${R.day}</h2></header><p class="small mute">Overnight: ${R.got.gold} gold, ${R.got.ess} essence, ${R.got.ins} insight.</p><div class="news">${R.news.map(n => `<p class="${{ bad: 'bad', war: 'bad', dread: 'sun', good: 'ice' }[n.k] || ''}">${icon({ bad: 'x', war: 'raid', dread: 'dread', good: 'tick', gate: 'dread' }[n.k] || 'tick')}<span>${esc(n.s)}</span></p>`).join('') || '<p><span></span><span>A quiet night.</span></p>'}</div>${R.say ? `<div class="whisper"><div class="face">${face(S, 'shade')}</div><p><b class="by shade">${esc(nameOf(S, 'shade'))}</b> <span>${esc(R.say)}</span></p></div>` : ''}${btn({ type: 'closeReport' }, 'Begin the day', 'go')}`;
+    return `<header><h2>Day ${R.day}</h2></header><p class="small mute">Overnight: ${R.got.gold} gold, ${R.got.ess} essence, ${R.got.ins} insight.</p><div class="news">${R.news.map(n => `<p class="${{ bad: 'bad', war: 'bad', dread: 'sun', good: 'ice', crown: 'violet' }[n.k] || ''}">${icon({ bad: 'x', war: 'raid', dread: 'dread', good: 'tick', gate: 'dread', crown: 'crown' }[n.k] || 'tick')}<span>${esc(n.s)}</span></p>`).join('') || '<p><span></span><span>A quiet night.</span></p>'}</div>${R.say ? `<div class="whisper"><div class="face">${face(S, 'shade')}</div><p><b class="by shade">${esc(nameOf(S, 'shade'))}</b> <span>${esc(R.say)}</span></p></div>` : ''}${btn({ type: 'closeReport' }, 'Begin the day', 'go')}`;
   },
   menu(S, o, env) {
     return `<header><h2>Menu</h2>${close}</header>${env.unsaved ? '<p class="small bad">This browser is not saving the game. Copy a save code before you leave, and load it when you come back.</p>' : `<p class="small mute">The game saves after every tap. ${offlineText(env)}</p>`}${btn({ ui: 'sheet', type: 'story' }, STORY(S))}${btn({ ui: 'sheet', type: 'help' }, 'How to play')}${btn({ ui: 'sound' }, soundOn() ? 'Turn sound off' : 'Turn sound on')}${btn({ ui: 'sheet', type: 'code' }, 'Save code', '', false, 'Copy your campaign to another device')}${btn({ ui: 'title' }, 'Title screen')}`;
@@ -269,16 +281,16 @@ const SHEETS = {
   load: () => `<header><h2>Load a save code</h2>${close}</header><p class="small">Paste a code from Duskgate. It replaces the campaign on this device.</p><textarea id="paste" aria-label="Save code" placeholder="DUSK1."></textarea>${btn({ ui: 'load' }, 'Load', 'go')}`,
   fresh: S => `<header><h2>New campaign</h2>${close}</header>${!S ? '' : S.over ? '<p class="small mute">This replaces the campaign you finished.</p>' : `<p class="small bad">This replaces your campaign on day ${S.day}.</p>`}${Object.entries(LEVELS).map(([k, l]) => btn({ ui: 'new', level: k }, l.name, k === 'standard' ? 'go' : '', false, l.text)).join('')}`,
   help: () => `<header><h2>How to play</h2>${close}</header><div class="stack">
-    <p><b class="sun">Goal.</b> On day ${FINAL_DAY} the Last Gate opens. Beat the Dusk Sovereign by day ${LAST_DAY}.</p>
+    <p><b class="sun">Goal.</b> On day ${FINAL_DAY} the Last Gate opens. Beat the Dusk Sovereign by day ${LAST_DAY}. Tap the line at the top of the map to see who is with you, and what would help.</p>
     <p><b class="sun">Each day.</b> You get two raids. Clear gates near your land, claim regions, build, then end the day.</p>
-    <p><b class="sun">Gates.</b> The number beside a gate is the days until it bursts. A burst wrecks the region and raises Dread, and Dread makes the Sovereign stronger. A gate too far away to raid does you no harm. While a gate stands on your own land, that region gives you nothing. A violet frame means the gate has a twist: tap it to see which.</p>
+    <p><b class="sun">Gates.</b> The number beside a gate is the days until it bursts. A burst wrecks the region and raises Dread, and Dread makes the Sovereign stronger. A gate too far away to raid does you no harm. While a gate stands on your own land, that region gives you nothing. A violet frame means the gate has a twist: tap it to see which. A crown over a gate, from day ${CROWN.from} on, means a hard fight that nobody can have for you, and it makes the last one easier.</p>
     <p><b class="sun">Fights.</b> The enemy shows its next move. Guard against heavy blows, or swap in a shadow that resists it. Whoever is stunned loses a turn, but you can still swap or use a skill. If you fall yourself, the raid ends.</p>
     <p><b class="sun">Elements.</b> Flame beats Thorn, Thorn beats Stone, Stone beats Storm, Storm beats Tide, Tide beats Flame.</p>
     <p><b class="sun">Staggering.</b> The small gold marks beside a big foe are its balance. A hit with the element that beats it puts one out, and so does guarding against its heavy blow. When none are left it staggers and loses its next move. Until it has found its feet, everything lands half again as hard: if it says off balance, it hits back, but it still takes more. A boss that falls like that is easier to raise.</p>
     <p><b class="sun">The story.</b> People come to your hall in the mornings. A gate of the story has a gold mark on the map. It never bursts and the story waits with it. Its boss stays hurt from one try to the next.</p>
     <p><b class="sun">Shadows.</b> Beat a boss and you get three tries to raise its shadow. Shadows evolve at levels ${EVOLVE_LEVEL[0]} and ${EVOLVE_LEVEL[1]}. A kind you never raised before is worth a stat point.</p>
     <p><b class="sun">The rest of your army.</b> Shadows outside your party can guard a region, or be sent to close a gate while you sleep.</p>
-    <p><b class="sun">Spending.</b> Gold buys land, buildings and gear. Essence trains shadows, evolves them, adds stars, or goes into you as stat points.</p>
+    <p><b class="sun">Spending.</b> Gold buys land, buildings, gear, gifts for the other guilds, and skills that you passed over. Essence trains shadows, evolves them, adds stars, or goes into you as stat points.</p>
     <p><b class="sun">Losing a raid</b> costs that raid and half the loot. Nothing else.</p></div>`,
 };
 export function sheet(S, o, env) {
@@ -292,7 +304,7 @@ export function sheet(S, o, env) {
 export const offlineText = env => env.offline && env.offline !== 'none' && navigator.standalone === false ? 'To play offline, tap Share, then Add to Home Screen, and start your campaign from there.'
   : { getting: 'Saving the game to this phone. Stay online for a moment.', broken: 'Part of the game is not on this phone yet. Open it again when you have a connection.', ready: 'Saved on this phone. It works without a connection.', newer: 'A new version is on this phone. Close Duskgate completely and open it again.', none: 'This copy needs a connection to open. Your campaign stays on this phone, also when the connection drops.' }[env.offline] || '';
 export function titleView(S, env) {
-  return `<div class="title">${place('title')}<div class="menu"><h1>Duskgate</h1>${S && !S.over && recap(S) ? `<p class="recap">${esc(recap(S))} <span>${S.day < FINAL_DAY ? 'The ' : ''}${clock(S)}.</span></p>` : ''}${!S ? '' : S.over ? btn({ ui: 'resume' }, 'See how it ended', '', false, S.over === 'won' ? `You won on day ${S.day}` : 'The days ran out') : btn({ ui: 'resume' }, 'Continue', 'go', false, `Day ${S.day}, ${S.raid ? esc(S.raid.title) : `${RANKS[rankOf(S.hunter.lv)]}-rank hunter`}`)}<div class="row">${S && journal(S).length ? btn({ ui: 'sheet', type: 'story' }, STORY(S)) : ''}${btn({ ui: 'sheet', type: 'fresh' }, 'New campaign', S && !S.over ? '' : 'go')}</div><div class="row">${btn({ ui: 'sheet', type: 'help' }, 'How to play')}${btn({ ui: 'sheet', type: 'load' }, 'Load code')}</div><p class="small center" id="offline">${offlineText(env)}</p></div></div>`;
+  return `<div class="title">${place('title')}<div class="menu"><h1>Duskgate</h1>${S && !S.over && recap(S) ? `<p class="recap">${esc(recap(S))} <span>${timeLeft(S)}</span></p>` : ''}${!S ? '' : S.over ? btn({ ui: 'resume' }, 'See how it ended', '', false, S.over === 'won' ? `You won on day ${S.day}` : 'The days ran out') : btn({ ui: 'resume' }, 'Continue', 'go', false, `Day ${S.day}, ${S.raid ? esc(S.raid.title) : `${RANKS[rankOf(S.hunter.lv)]}-rank hunter`}`)}<div class="row">${S && journal(S).length ? btn({ ui: 'sheet', type: 'story' }, STORY(S)) : ''}${btn({ ui: 'sheet', type: 'fresh' }, 'New campaign', S && !S.over ? '' : 'go')}</div><div class="row">${btn({ ui: 'sheet', type: 'help' }, 'How to play')}${btn({ ui: 'sheet', type: 'load' }, 'Load code')}</div><p class="small center" id="offline">${offlineText(env)}</p></div></div>`;
 }
 export function overView(S, env = {}) {
   const win = S.over === 'won', g = S.stats.gates, top = g.findLastIndex(n => n > 0);

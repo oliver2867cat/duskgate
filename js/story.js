@@ -71,7 +71,7 @@ export function context(S, s = {}) {
     d, late: y.late, you: d.you || 'Porter', called: d.called, days: FINAL_DAY - S.day, at: S.map[s.at === 'open' ? S.finale?.tile : y.where?.[s.opens || s.gate]]?.name || 'the edge of the map',
     shade: stays(S) || !done('mirror-opens'), waiting: done('mirror-opens') && !y.shut.includes('mirror'), sh: S.shadows.find(x => x.id === about), asks: !!y.at?.asks,
     named: S.shadows.filter(x => x.name).map(x => x.name), held: S.shadows.filter(x => x.name && x.id !== about).map(x => x.name), shadows: S.shadows.length, letter: RANKS[rankOf(S.hunter.lv)], party: S.party.length, lead: front && byName(front),
-    guilds: S.rivals.filter(r => r.stance !== 'gone' && r.stance !== 'war').length, dread: S.dread, done, pay: pay(S), list,
+    guilds: S.rivals.filter(r => r.stance !== 'gone' && r.stance !== 'war').length, dread: S.dread, bits: S.crown?.won || 0, done, pay: pay(S), list,
   };
 }
 
@@ -136,7 +136,7 @@ export function whisper(S, burst) {
   const y = S.story, { hurt, lost, sent } = y.saw || {}; y.saw = {};
   if (!y.done.includes('left') || (y.done.includes('mirror-opens') && !stays(S))) return null;
   const of = id => { const sh = S.shadows.find(s => s.id === id); return sh && { is: byName(sh), name: sh.name, deeds: sh.deeds, form: sh.form }; };
-  const c = { ...context(S), said: id => y.said.includes(id), sh: of(S.party[0]), hurt: of(hurt), lost, sent, burst, rank: rankOf(S.hunter.lv), land: owned(S).length, war: S.rivals.some(r => r.stance === 'war') };
+  const c = { ...context(S), said: id => y.said.includes(id), sh: of(S.party[0]), hurt: of(hurt), lost, sent, burst, rank: rankOf(S.hunter.lv), land: owned(S).length, war: S.rivals.some(r => r.stance === 'war'), crown: S.map.some(t => t.gate?.twist === 'crown') };
   const fits = WHISPERS.filter(w => !y.said.includes(w.id) && !y.done.includes(w.till) && (!w.when || w.when(c))), must = fits.filter(w => w.must); if (!must.length && S.day - y.hush < 2) return null;
   const from = [must, fits.filter(w => w.now), S.day < 10 ? [] : fits.filter(w => w.when), fits].find(l => l.length); if (!from) return null; // after the first days, small talk only when nothing better comes to mind
   const w = from[Math.abs(S.seed) % from.length]; y.said.push(w.id); y.hush = S.day;

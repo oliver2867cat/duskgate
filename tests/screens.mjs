@@ -78,7 +78,7 @@ await Promise.all([
     for (const n of ['talk', 'ask', 'first', 'door', 'warden']) { await open(n); await page.waitForTimeout(n === 'talk' ? 1500 : 900); await snap(`30-${n}`); }
     for (const n of ['region', 'again']) { await open(n); await snap(`31-${n}-map`); await tap("t.gate?.story"); await snap(`31-${n}`); }
     await open('eve'); await tap('S.finale.tile === S.map.indexOf(t)'); await snap('32-last'); await page.click('text=Go up to it'); await page.waitForTimeout(400); await snap('32-last-sheet');
-    await open('eve'); await page.click('.hud button'); await page.waitForTimeout(400); await page.click('text=The story so far'); await page.waitForTimeout(400); await snap('33-story');
+    await open('eve'); await page.click('.hud [aria-label=Menu]'); await page.waitForTimeout(400); await page.click('text=The story so far'); await page.waitForTimeout(400); await snap('33-story');
   },
 ].map(async f => f(await phone())));
 await browser.close(); server.close();

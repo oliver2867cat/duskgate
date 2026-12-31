@@ -21,7 +21,8 @@ Multiplayer, App Store release, music. No names, characters or art from existing
 - **Gates** ranked E to S open on regions. Ignored gates burst, wreck the region and raise Dread.
 - **Raids:** entering a gate is a short run of turn-based fights with up to three shadows. Element matchups matter.
 - **Shadows:** beat a boss, get three tries to raise its shadow (whatever stood in a story gate gets up at the first word). Shadows level, evolve twice, fight beside you or guard regions.
-- **Finale:** the Last Gate opens on day 50. Ten days to beat the Dusk Sovereign. Dread makes it harder; land and allies help.
+- **Finale:** the Last Gate opens on day 50. Ten days to beat the Dusk Sovereign. Dread makes it harder; land, allies, names and
+  splinters of its crowns help. From day 1 the clock above the map opens a page that says who will be with you and what would help.
 
 ## The story
 About being left behind, and about names. Seven chapters, told in short scenes: a picture, one line at a time, a tap for the next.
@@ -43,6 +44,12 @@ About being left behind, and about names. Seven chapters, told in short scenes: 
 ## Added to keep it fun
 - **Morning events:** 18 short stories with a choice. Each button says what it will cost or pay.
 - **Gate twists:** some gates bend the rules, such as twin bosses, no returning mana, or double loot for a tougher boss.
+- **Crowned gates:** from day 34 on, every third day, a beast two levels above you that wears a splinter of the Sovereign's crown. It
+  holds once and fights the way one of the three crowns does. No shadow goes in without you. Each of up to five splinters takes 3%
+  off the Sovereign, so the last weeks have a fight worth planning for.
+- **Gates that keep up:** from the middle of a campaign on, new gates grow with a party that is ahead of its day. They teach no more
+  than their day would have, so that the last fight stays the last.
+- **Skills you passed over** can be learned later for gold, each dearer than the one before.
 - **Cornered bosses:** a boss changes its fight when it is nearly beaten.
 - **Stars, gear and essence:** something to save up for on every day of the campaign.
 - **Sending shadows:** spare shadows can clear a gate without you, at odds shown before you commit.
@@ -57,10 +64,10 @@ About being left behind, and about names. Seven chapters, told in short scenes: 
 - Sounds are short, made in code, off with one tap, and respect the silent switch.
 
 ## Balance, measured with simulated players
-40 campaigns for each of six combinations of level and skill. Story: always won. Standard: 98% for a careless player, who needs
-nearly two tries at the final boss, and always for a careful one. Nightfall: about two in three for a careless player, and nearly
-always for a careful one. A new day takes 65 to 90 taps and four or five more to read, something good happens every 5 or 6 taps, and
-the first evolution comes between day 9 and 14. A boss of the story takes a careless player 1.5 tries on Standard and about two on
+40 campaigns for each of six combinations of level and skill. Story and Standard: 98% for a careless player, who needs one or two
+tries at the final boss, and always for a careful one. Nightfall: about two in three for a careless player, and always for a careful
+one. A new day takes 75 to 100 taps and four or five more to read, something good happens every 6 or 7 taps, and the first evolution
+comes between day 9 and 14. A crowned gate is won in about six tries of ten, and four in five of them are closed in the end. A boss of the story takes a careless player 1.5 tries on Standard and about two on
 Nightfall, where the last of the five takes nearer three.
 
 ## Approaches considered

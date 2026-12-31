@@ -1,5 +1,5 @@
 // Plays the game through act() only, the way a person would.
-import { act, techOpen, studyCost, evolveLevel, evolveCost, trainCost, skillDue, questsDone } from '../js/game.js';
+import { act, techOpen, studyCost, evolveLevel, evolveCost, trainCost, skillDue, passedOver, skillCost, questsDone } from '../js/game.js';
 import { SKILLS, TECH, SPECIES, TEMPER_COST, gearCost, absorbCost, beats } from '../js/data.js';
 import { optionsOf, possible } from '../js/events.js';
 import * as W from '../js/world.js';
@@ -119,19 +119,21 @@ export function manage(S, skill, log) {
     else if (b && S.gold >= W.buildCost(S, (b.b?.lv || 0) + 1)) go(S, { type: 'build', i: b.i, b: type }, log);
     else break;
   }
-  // gear with what land and buildings leave over
+  // the skills it passed over, and gear, with what land and buildings leave over
   const keep = skill === 'casual' ? 300 : 120 + S.day * 3;
+  while (passedOver(S).length && S.gold >= skillCost(S) + keep) if (!go(S, { type: 'learn', id: passedOver(S).pop() }, log)) break;
   for (let n = 0; n < 40; n++) { const g = S.hunter.gear, k = ['banner', 'coat', 'blade'].sort((a, b) => g[a] - g[b])[0]; if (S.gold < gearCost(g[k]) + keep || !go(S, { type: 'gear', k }, log)) break; }
 }
 // Sends whoever is left to the gates nobody will raid today.
 function dispatch(S, log) {
   const idle = () => S.shadows.filter(s => !S.party.includes(s.id) && !W.awayAt(S, s) && !S.map.some(t => t.guard === s.id));
-  for (const t of reach(S).sort((a, b) => a.gate.lv - b.gate.lv)) {
+  for (const t of reach(S).filter(t => t.gate.twist !== 'crown').sort((a, b) => a.gate.lv - b.gate.lv)) {
     const crew = idle().sort((a, b) => W.sendAdds(S, t, b) - W.sendAdds(S, t, a)).slice(0, 3);
     if (crew.reduce((n, s) => n + W.sendAdds(S, t, s), 0) > 0.5) for (const s of crew) go(S, { type: 'send', i: t.i, id: s.id }, log);
   }
 }
 export const reach = S => S.map.filter(t => t.gate && W.canReach(S, t));
+const been = new WeakMap(), tries = S => { let b = been.get(S); if (!b || b.day !== S.crown.day) been.set(S, b = { day: S.crown.day, n: 0 }); return b; }; // how often it has been in the crowned gate that stands now: a relaxed player gives up after two tries, a careful one after three
 export function playDay(S, skill, log) {
   manage(S, skill, log);
   while (S.raids > 0 && !S.over) {
@@ -140,8 +142,9 @@ export function playDay(S, skill, log) {
     const atk = S.rivals.find(r => r.plan && W.defence(S, S.map[r.plan.i]) < r.power && r.power < avg + 3);
     if (skill !== 'casual' && atk) go(S, { type: 'field', i: atk.plan.i }, log);
     else {
-      const g = reach(S).filter(t => t.gate.lv <= avg + (skill === 'casual' ? 2 : 4)).sort((a, b) => !!b.gate.story - !!a.gate.story || (b.owner === 0) - (a.owner === 0) || b.gate.lv - a.gate.lv)[0]; // the marked gate first, like anyone who wants to know how it goes on
+      const g = reach(S).filter(t => t.gate.twist === 'crown' ? tries(S).n < (skill === 'casual' ? 2 : 3) : t.gate.lv <= avg + (skill === 'casual' ? 2 : 4)).sort((a, b) => !!b.gate.story - !!a.gate.story || (b.gate.twist === 'crown') - (a.gate.twist === 'crown') || (b.owner === 0) - (a.owner === 0) || b.gate.lv - a.gate.lv)[0]; // the marked gate first, like anyone who wants to know how it goes on
       if (!g || !go(S, { type: 'gate', i: g.i }, log)) break;
+      if (g.gate?.twist === 'crown') tries(S).n++;
     }
     playRaid(S, skill, log);
     manage(S, skill, log);

@@ -108,7 +108,7 @@ test('a star is worth 5% of everything, speed too', () => {
 });
 
 test('the Last Gate names the day it has to be closed by', () => {
-  const S = newGame(12); S.day = 49; ok(S, { type: 'endDay' }); const n = S.report.news[0].s; assert.match(n, /Last Gate/); assert.ok(n.includes(`day ${LAST_DAY}`) && !/ten days/.test(n), n); assert.ok(words(U.hud(S)).includes(`${LAST_DAY - 50} more days to close`), 'the same count as in the story'); S.day = LAST_DAY; assert.ok(words(U.hud(S)).includes('Last day to close'));
+  const S = newGame(12); S.day = 49; ok(S, { type: 'endDay' }); const n = S.report.news[0].s; assert.match(n, /Last Gate/); assert.ok(n.includes(`day ${LAST_DAY}`) && !/ten days/.test(n), n); assert.ok(words(U.hud(S)).includes(`Last Gate: ${LAST_DAY - 50} more days`), 'the same count as in the story'); S.day = LAST_DAY; assert.ok(words(U.hud(S)).includes('Last Gate: last day'));
 });
 
 test('closing a gate on a guild\'s land earns its trust, whoever closes it', () => {

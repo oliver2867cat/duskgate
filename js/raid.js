@@ -1,8 +1,8 @@
 // Raids: doors, rooms, loot, experience and raising a fallen boss.
-import { SPECIES, SPECIES_KEYS, GUILDS, LEVELS, FOES, TWISTS, LAST_DAY, rankOf } from './data.js';
+import { SPECIES, SPECIES_KEYS, GUILDS, LEVELS, FOES, TWISTS, CROWN, KEEP_UP, TEACH, LAST_DAY, rankOf } from './data.js';
 import { rnd, int, pick, chance, shuffle, weighted } from './rng.js';
 import { xpNeed, levelUp, hunterUnit, shadowUnit, hunterStats, shadowStats, enemyUnit, teach, startBattle, battleAct, manaMax, bump, deed } from './battle.js';
-import { formFor, owned, rivalOf, like, touches } from './world.js';
+import { formFor, gateLevel, owned, rivalOf, like, touches } from './world.js';
 import { GATES, DOORS } from './script.js';
 
 const has = (S, t) => S.tech.done.includes(t);
@@ -13,7 +13,7 @@ const ROOMS = [1, 2, 2, 3, 3, 3];
 export function beginRaid(S, kind, t) {
   const g = t?.gate;
   const R = { kind, i: t.i, idx: 0, loot: { gold: 0, ess: 0, ins: 0 }, phase: 'doors', doors: null, battle: null, mana: manaMax(S), oathUsed: false, riseUsed: false, ups: [] };
-  if (kind === 'gate') Object.assign(R, { lv: g.lv, sp: g.sp, rank: g.rank, rooms: g.first ? 1 : ROOMS[g.rank] + (g.twist === 'deep' ? 1 : 0), first: !!g.first, twist: g.twist || null, title: `${t.name} gate` });
+  if (kind === 'gate') Object.assign(R, { lv: g.lv, sp: g.sp, rank: g.rank, rooms: g.first ? 1 : ROOMS[g.rank] + (g.twist === 'deep' ? 1 : 0), first: !!g.first, twist: g.twist || null, title: `${t.name} gate`, ...(g.way ? { way: g.way } : {}) });
   if (g?.story && kind === 'gate') Object.assign(R, { story: g.story, rooms: g.worn ? 0 : 2, title: GATES[g.story].name, ...(g.worn ? { note: 'The way in is still clear. It is waiting where you left it.' } : {}) });
   if (kind === 'siege' || kind === 'field') {
     const r = rivalOf(S, kind === 'siege' ? t.owner : S.rivals.find(r => r.plan?.i === t.i).id);
@@ -37,6 +37,7 @@ export function muster(S) {
   if (did.hask === 'kept' || (did.hask === 'sent' && shut.includes('tally'))) add('Captain Hask holds the door open', 'hp', 0.06);
   if (did.tamsin === 'told') add('Tamsin has been up all night, sharpening', 'atk', 0.06);
   if (did.ledger === 'read' && shut.includes('tally')) add('212 people stand behind you', 'cut', 0.08);
+  const bits = S.crown?.won || 0; if (bits) add(bits > 1 ? `${bits} splinters of its crowns` : 'A splinter of its crown', 'cut', CROWN.cut * bits);
   if (named.length) add(named.length > 5 ? `${named.length} shadows know their names` : `${list(named)} ${named.length > 1 ? 'know their names' : 'knows its name'}`, 'hp', 0.01 * Math.min(5, named.length));
   return m;
 }
@@ -81,7 +82,7 @@ const XP = { fight: 0.1, elite: 0.17, boss: 0.23, sovereign: 0.5 };
 
 function onKill(S) {
   return (e, ev) => {
-    const R = S.raid, amount = Math.round(xpNeed(e.lv) * XP[e.kind] * LEVELS[S.level].xp * (R.twist === 'frenzy' ? 1.5 : 1)), ups = [];
+    const R = S.raid, lv = S.day < KEEP_UP[0] ? e.lv : Math.min(e.lv, gateLevel(S.day) + TEACH), amount = Math.round(xpNeed(lv) * XP[e.kind] * LEVELS[S.level].xp * (R.twist === 'frenzy' ? 1.5 : 1)), ups = [];
     for (const u of R.party) giveXp(S, u, u.hp > 0 ? amount : Math.round(amount * 0.5), ups);
     const by = R.party[R.battle.lead].ref; deed(S, by, 'kills'); if (e.kind === 'boss' || e.kind === 'sovereign') deed(S, by, 'bosses');
     const k = { fight: 1, elite: 2.2, boss: 3, sovereign: 6 }[e.kind];
@@ -151,7 +152,7 @@ function bossRoom(S) {
   if (R.first) soften(e, ...(S.shadows.length ? [0.52, 0.7] : [0.4, 0.44]));
   if (name) e.keeper = name;
   if (R.twist === 'hoard') e.max = e.hp = Math.round(e.max * 1.25);
-  const w = TWISTS[R.twist]; if (w?.after) { teach(e, R.twist); e.max = e.hp = Math.round(e.max * w.hp); if (w.swing) e.swing = w.swing; if (w.pips) e.pip = e.pips = w.pips; }
+  const w = TWISTS[R.twist]; if (w?.hp) { const crown = R.twist === 'crown', way = !crown ? R.twist : CROWN.ways[R.way] ? R.way : 'tally'; teach(e, way); e.max = e.hp = Math.round(e.max * w.hp * (crown ? CROWN.hp[way] : 1)); if (w.hold) e.hold = true; if (w.swing) e.swing = w.swing; if (w.pips) e.pip = e.pips = w.pips; }
   if (R.twist === 'twins') { e.max = e.hp = Math.round(e.max * 0.62); return fight(S, [e, structuredClone(e)]); }
   fight(S, [e]);
 }
@@ -191,6 +192,7 @@ function bossDown(S, e) {
     if (R.story) { S.story.shut.push(R.story); S.hunter.points += R.points = 2; }
     const r = rivalOf(S, t.owner);
     if (r) { like(r, 10); R.note = `${GUILDS[r.key].name} will remember this.`; }
+    if (R.twist === 'crown' && S.crown?.won < CROWN.most) { const n = ++S.crown.won; R.note = `${n === 1 ? 'You take the splinter out of its crown.' : n < CROWN.most ? `That is your ${['second', 'third', 'fourth'][n - 2]} splinter.` : 'That is the fifth splinter, and there are no more.'} The Dusk Sovereign has ${Math.round(n * CROWN.cut * 100)}% less health.`; }
     R.bind = { sp: R.sp, form: Math.max(0, formFor(R.lv) - 1), lv: Math.max(1, Math.min(R.lv - 1, S.hunter.lv + 6)), mettle: Math.max(TWISTS[R.twist]?.stars || 1, weighted(S, [[1, 30], [2, 32], [3, 22], [4, 11], [5, 5]])), tries: 3, sure: !S.shadows.length, open: !!e.st.open };
     if (R.story) Object.assign(R.bind, { mettle: 4, sure: true, name: GATES[R.story].bound, pic: e.pic });
     if (R.story && GATES[R.story].self) R.bind = null;

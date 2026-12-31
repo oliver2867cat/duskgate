@@ -1,5 +1,5 @@
 // The map: regions, gates, income, rival guilds and the passing of a day.
-import { TERRAIN, BUILDINGS, BUILD_COST, GUILDS, SPECIES, SPECIES_KEYS, LEVELS, RANKS, TWISTS, GATE_PACE, SEND_EACH, rankOf, beats, FINAL_DAY, LAST_DAY } from './data.js';
+import { TERRAIN, BUILDINGS, BUILD_COST, GUILDS, SPECIES, SPECIES_KEYS, LEVELS, RANKS, TWISTS, GATE_PACE, KEEP_UP, SEND_EACH, CROWN, rankOf, beats, FINAL_DAY, LAST_DAY } from './data.js';
 import { rnd, int, pick, chance, shuffle, weighted } from './rng.js';
 import { xpNeed, levelUp, deed } from './battle.js';
 
@@ -63,6 +63,13 @@ export function makeWorld(S) {
 
 export const formFor = lv => lv >= 30 ? 2 : lv >= 14 ? 1 : 0;
 export const gateLevel = day => GATE_PACE[0] + day * GATE_PACE[1];
+// How strong you are at your best, in levels: you and the three of your shadows who are furthest along, whoever is in the party just now.
+const best = S => { const l = S.shadows.map(s => s.lv).sort((a, b) => b - a).slice(0, 3); return l.reduce((a, b) => a + b, S.hunter.lv) / (l.length + 1) - (l.length < 2 ? 1.5 : 0); };
+// Gates grow with the days, and from the middle of a campaign on with a hunter who is ahead of them.
+function pace(S) {
+  const by = gateLevel(S.day), k = Math.max(0, Math.min(1, (S.day - KEEP_UP[0]) / (KEEP_UP[1] - KEEP_UP[0])));
+  return by + k * Math.max(0, best(S) - 1 + Math.min(0, LEVELS[S.level].edge) - by);
+}
 // What stands in a new gate: nobody who is out there already or fell in the last two days, sooner a kind you have never raised, and of
 // an element the map is short of.
 function kindFor(S) {
@@ -71,7 +78,7 @@ function kindFor(S) {
 }
 // What a gate of the story has taught you is what you meet next, and more of the others have a twist the more you know.
 function twistFor(S) {
-  const learned = k => !TWISTS[k].after || S.story.shut.includes(TWISTS[k].after), known = Object.keys(TWISTS).filter(learned);
+  const learned = k => !TWISTS[k].rare && (!TWISTS[k].after || S.story.shut.includes(TWISTS[k].after)), known = Object.keys(TWISTS).filter(learned);
   return chance(S, 0.4 + 0.05 * known.filter(k => TWISTS[k].after).length) ? weighted(S, known.map(k => [k, TWISTS[k].after ? 2 : 1])) : null;
 }
 export function openGate(S, t, lv, sp, days) {
@@ -91,7 +98,18 @@ export function canReach(S, t) {
 // Land you have only just taken stays quiet for three nights.
 const settled = (S, t) => t.owner !== 0 || !(S.day - t.since <= 3);
 const opened = (S, t) => ({ k: 'gate', i: t.i, s: t.owner === 0 ? `${RANKS[t.gate.rank]}-rank gate opened on your land at ${t.name}. The region gives you nothing until it is closed.` : `${RANKS[t.gate.rank]}-rank gate opened at ${t.name}.` });
+// A beast with a splinter of a crown: next to your land, one at a time, and nothing your shadows would go near without you.
+function spawnCrown(S, news) {
+  const c = S.crown || { day: -CROWN.every, n: 0, won: 0 }, close = S.map.filter(t => t.land && !t.hall && !t.gate?.story && t.i !== S.finale?.tile && (t.owner === 0 || (t.owner === -1 && touches(S, t))));
+  if (S.day < CROWN.from || S.day === FINAL_DAY || S.day - c.day < CROWN.every || c.won >= CROWN.most || !close.length || S.map.some(t => t.gate?.twist === 'crown')) return;
+  // in the wild if it can, then on land you have held for a while; and where every place is taken, it takes one from another gate
+  const t = pick(S, [t => !t.gate && t.owner, t => !t.gate && settled(S, t), t => !t.gate, () => true].map(f => close.filter(f)).find(l => l.length));
+  Object.assign(openGate(S, t, best(S) + LEVELS[S.level].edge + CROWN.more, null, CROWN.days), { twist: 'crown', way: Object.keys(CROWN.ways)[c.n % 3] });
+  S.crown = { day: S.day, n: c.n + 1, won: c.won };
+  news.push({ k: 'crown', i: t.i, s: `A crowned gate opened ${t.owner === 0 ? 'on your land ' : ''}at ${t.name}. What stands in it wears a splinter from the Last Gate, and no shadow will go in there without you.` });
+}
 function spawnGates(S, news) {
+  spawnCrown(S, news);
   const open = S.map.filter(t => t.gate && !t.gate.story).length;
   // There is always a gate within reach that suits the hunter, so nobody gets stuck.
   const L = S.hunter.lv, suited = S.map.filter(t => t.gate && !t.gate.story && canReach(S, t) && t.gate.lv <= L + 1).length;
@@ -109,7 +127,7 @@ function spawnGates(S, news) {
     const t = close.length && chance(S, 0.62) ? pick(S, close) : free.length ? pick(S, free) : null;
     if (!t) return;
     const surge = chance(S, 0.09) ? 6 : 0;
-    openGate(S, t, gateLevel(S.day) + int(S, -4, 3) + surge);
+    openGate(S, t, pace(S) + int(S, -4, 3) + surge);
     if (t.owner === 0 || touches(S, t)) news.push(opened(S, t));
   }
 }
@@ -126,9 +144,9 @@ function burst(S, t, news) {
 
 // Shadows outside your party can close a gate on their own while you sleep: less loot, and nothing to raise.
 export const awayAt = (S, sh) => S.map.find(t => t.gate?.sent?.includes(sh.id));
-export function sendAdds(S, t, sh) {
+export function sendAdds(S, t, sh) { // whoever is far below the gate is of little use there
   const a = SPECIES[sh.sp].el, b = SPECIES[t.gate.sp].el;
-  return SEND_EACH * (sh.lv / t.gate.lv) * (1 + 0.12 * (sh.form - formFor(t.gate.lv)) + 0.04 * (sh.mettle - 1)) * (beats(a) === b ? 1.3 : beats(b) === a ? 0.75 : 1);
+  return SEND_EACH * Math.min(sh.lv / t.gate.lv, 0.9 ** (t.gate.lv - sh.lv)) * (1 + 0.12 * (sh.form - formFor(t.gate.lv)) + 0.04 * (sh.mettle - 1)) * (beats(a) === b ? 1.3 : beats(b) === a ? 0.75 : 1);
 }
 export const sendOdds = (S, t) => Math.min(0.95, (t.gate.sent || []).reduce((n, id) => n + sendAdds(S, t, S.shadows.find(s => s.id === id)), 0));
 export const sendLoot = t => ({ gold: Math.round(10 + t.gate.lv * 2), ess: Math.round(3 + t.gate.lv * 0.6) });
@@ -193,7 +211,7 @@ function rivalDay(S, r, news) {
   r.gifted = false;
   if (r.calm > 0) r.calm--;
   for (const t of land) if (t.gate && !t.gate.story && chance(S, r.key === 'vigil' ? 0.5 : 0.33)) t.gate = null;
-  if (r.stance === 'ally') for (const t of S.map) if (t.gate && !t.gate.story && t.gate.days <= 1 && t.owner <= 0 && (t.owner === 0 || touches(S, t, r.id)) && chance(S, 0.4)) {
+  if (r.stance === 'ally') for (const t of S.map) if (t.gate && !t.gate.story && t.gate.twist !== 'crown' && t.gate.days <= 1 && t.owner <= 0 && (t.owner === 0 || touches(S, t, r.id)) && chance(S, 0.4)) {
     t.gate = null; news.push({ k: 'good', i: t.i, s: `${G.name} closed the gate at ${t.name} for you.` });
   }
   if (chance(S, G.grow)) {
