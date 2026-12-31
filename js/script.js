@@ -30,11 +30,50 @@ export const CHAPTERS = ['Left inside', 'Six heads', 'A candle with your name', 
 // The five gates of the story: what stands in each, how it fights (see battle.js), how tough it is next to other bosses of its level,
 // what losing to it teaches you, what coming back says once it is won, and the name its shadow already has.
 export const GATES = {
-  warden: { name: 'The gate you were left in', boss: 'The Door Warden', sp: 'golem', trick: 'brace', hp: 0.7, atk: 0.95, set: 'door', bound: 'Lintel', hint: 'It is braced, so blows only chip it. Hit it with what beats stone, or guard when it swings, and it stumbles.', won: 'You went back into the gate you were left in, and the Door Warden is down.' },
-  bell: { name: 'The drowned chapel', boss: 'The Drowned Bell', sp: 'jelly', trick: 'toll', hp: 1.15, atk: 0.9, set: 'chapel', bound: 'Vesper', hint: 'It counts to three, then it tolls and everyone is hurt. Guard on three.', won: 'You went down to the drowned chapel, and the bell has stopped counting.' },
-  understudy: { name: 'The burned playhouse', boss: 'The Understudy', sp: 'candle', trick: 'turn', hp: 1.2, atk: 1, set: 'stage', bound: 'Encore', hint: 'Every third round it turns into whatever beats the shadow in front. Then swap to what beats that.', won: 'The Understudy has fallen, and the burned playhouse is quiet.' },
-  tally: { name: 'The counting house', boss: 'The Tally', sp: 'spider', trick: 'tally', hp: 1.25, atk: 1.05, set: 'vault', bound: 'Remainder', hint: 'The longer one shadow stands in front, the harder it hits. Swap often.', won: 'The Tally has fallen, and the counting has stopped.' },
-  mirror: { name: 'The gate it was born in', boss: 'Your shadow', sp: 'duelist', self: true, trick: 'mirror', hp: 1.15, atk: 1, set: 'door', bound: null, hint: 'It does whatever you did last, and a skill that hurts is a blow like any other. After a big blow of your own, guard. After a guard, you have a round to breathe.', won: 'You fought your own shadow in the gate it was born in, and it lost.' },
+  warden: { name: 'The gate you were left in', boss: 'The Door Warden', sp: 'golem', trick: 'brace', hp: 0.7, atk: 0.95, set: 'door', bound: 'Lintel', hint: 'It is braced, so blows only chip it. Hit it with what beats stone, or guard when it swings, and it stumbles.', won: 'You went back into the gate you were left in, and the Door Warden is down.', doors: [`The door shuts behind you. You know that sound.`, `You slept against this wall. It's narrower than you remember.`, `The way out. You've only ever seen it from this side.`] },
+  bell: { name: 'The drowned chapel', boss: 'The Drowned Bell', sp: 'jelly', trick: 'toll', hp: 1.15, atk: 0.9, set: 'chapel', bound: 'Vesper', hint: 'It counts to three, then it tolls and everyone is hurt. Guard on three.', won: 'You went down to the drowned chapel, and the bell has stopped counting.', doors: [`The steps go down into the water. Hymn books float past, all open at the same page.`, `Somewhere under the floor something is counting. One. Two. Three.`, `The bell rope is still swinging. There's nobody on the end of it.`] },
+  understudy: { name: 'The burned playhouse', boss: 'The Understudy', sp: 'candle', trick: 'turn', hp: 1.2, atk: 1, set: 'stage', bound: 'Encore', hint: 'Every third round it turns into whatever beats the shadow in front. Then swap to what beats that.', won: 'The Understudy has fallen, and the burned playhouse is quiet.', doors: [`One seat in the house isn't burned. It has your name on it.`, `The dressing rooms. Every mirror has somebody else's face left in it.`, `The stage door. Behind it, somebody is practising how you walk.`] },
+  tally: { name: 'The counting house', boss: 'The Tally', sp: 'spider', trick: 'tally', hp: 1.25, atk: 1.05, set: 'vault', bound: 'Remainder', hint: 'The longer one shadow stands in front, the harder it hits. Swap often.', won: 'The Tally has fallen, and the counting has stopped.', doors: [`The door clicks shut, and something writes that down.`, `Shelves of porters' bags, sorted by size. There's one space left.`, `The last door. Behind it something stops counting, and waits for you.`] },
+  mirror: { name: 'The gate it was born in', boss: 'Your shadow', sp: 'duelist', self: true, trick: 'mirror', hp: 1.15, atk: 1, set: 'door', bound: null, hint: 'It does whatever you did last, and a skill that hurts is a blow like any other. After a big blow of your own, guard. After a guard, you have a round to breathe.', won: 'You fought your own shadow in the gate it was born in, and it lost.', doors: [`You walk in with the lamp behind you, and nothing goes ahead of you on the floor.`, `Here's where you slept. Somebody has folded the blanket.`, `Something is pacing behind the last door. You pace like that.`] },
+};
+
+// What is said at the doors of a gate: going in, by its element; between rooms; and before the last door, by what stands behind it.
+// The first gates beside your hall, walls, battlefields and the Last Gate have words of their own. known: you have been told who the other two were.
+export const DOORS = {
+  into: {
+    flame: [`It's warm in here, and the walls have been licked clean.`, `Ash comes down like the first snow of the year.`, `Somebody lit a fire in here a long time ago, and nobody put it out.`],
+    thorn: [`The roots move over to let you in, and then move back.`, `Everything in here has grown towards the door.`, `It smells of cut grass. Nobody has cut any.`],
+    stone: [`Your steps come back to you, one more than you took.`, `Someone has stacked the stones in here into people.`, `The roof is a long way up, and bits of it are on the floor.`],
+    storm: [`There's no sky in here, and it's about to rain.`, `The hair on your arms stands up to see who's coming.`, `Thunder goes round the walls, looking for the way out.`],
+    tide: [`The floor is wet, and the wet is getting deeper.`, `There's a tide in here, and it's on its way in.`, `Somebody's boots are standing on the step, full of water.`],
+  },
+  on: [`Two ways on.`, `The way parts here.`, `Two doors, and a draught from each.`, `It gets darker both ways.`, `Something goes quiet up ahead, on both sides.`, `Nobody has been down either of these lately.`],
+  last: {
+    hound: [`The last door. Something is sniffing along the bottom of it.`, `Claws go up and down behind the last door. It has heard you.`],
+    candle: [`There's light under the last door. It leans towards you.`, `Behind the last door something is burning, very patiently.`],
+    kiln: [`The last door is warm, and you can smell bread.`, `The handle of the last door is too hot to hold.`],
+    briar: [`Thorns have grown through the last door, all pointing at you.`, `Behind the last door, somebody is guarding a castle that isn't there.`],
+    spider: [`The last door has been sewn shut, and then opened again for you.`, `Something behind the last door is pulling a thread tight.`],
+    stag: [`There are flowers growing under the last door. They're fresh.`, `Antlers scrape the top of the last door, on the far side.`],
+    golem: [`Behind the last door, stones are being put one on top of the other.`, `The last door is a stone. So is what's behind it.`],
+    bat: [`Something chimes behind the last door, up near the roof.`, `You listen at the last door. Something is hanging up there, listening back.`],
+    boar: [`Something is sharpening itself on the other side of the last door.`, `Sparks come out under the last door, and a smell of struck flint.`],
+    crow: [`Behind the last door, feathers. Then, a second later, thunder.`, `The last door is humming. Something has just landed behind it.`],
+    duelist: [`Behind the last door, heels click together. It knows you're here.`, `The last door opens before you touch it. How polite.`],
+    jelly: [`Something behind the last door is floating. You can hear it not touch the floor.`, `Put a hand on the last door and it tingles up to your elbow.`],
+    crab: [`Wood creaks behind the last door, the way a ship does.`, `Something heavy goes sideways, behind the last door.`],
+    angler: [`There's one small light behind the last door. You'd like to go and look.`, `Behind the last door it's dark, except for one thing that wants to be looked at.`],
+    serpent: [`Something goes past behind the last door, and goes on going past.`, `Water runs out under the last door. Something long is turning round in it.`],
+  },
+  first: [`The gate shuts behind you.`, `The last door. Something large is breathing behind it.`],
+  siege: [`The wall is low in two places, and there's somebody at each.`, `The last door. Somebody on the other side is giving orders.`],
+  field: [`They have come over the border in two lines.`, `The first line breaks. Behind it, somebody is still giving orders.`],
+  final: {
+    into: `The way parts. On one side hangs a bell rope. On the other, somebody has put down a bag.`,
+    last: `The last door. Nothing is breathing behind it. Somebody is only sitting very still.`,
+    rope: known => known ? `Two short and one long, the way Ebbe rang it. Behind the last door, somebody lifts their head.` : `You ring it. Behind the last door, somebody lifts their head.`,
+    bag: known => known ? `You put Corrie's bag on without thinking. Behind the last door, somebody is sitting very still.` : `You put the bag on without thinking. Behind the last door, somebody is sitting very still.`,
+  },
 };
 
 // Hask is with you if you gave her a wall, and again once you have been to fetch her.

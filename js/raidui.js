@@ -1,9 +1,9 @@
 // The raid screens and the playback of battle events.
 import { SPECIES, ELEMENTS, SKILLS, TWISTS, LAST_DAY } from './data.js';
-import { movesOf, enemyMove, expected, skillBlow, held, matchup, manaMax, shadowName, kindName, staggers, nextCoat, TOLL, COUNT } from './battle.js';
+import { movesOf, enemyMove, expected, skillBlow, held, matchup, manaMax, shadowName, kindName, staggers, nextCoat, TOLL, BANDAGE, COUNT } from './battle.js';
 import { bindChance, boostCost, cap, storyPic } from './raid.js';
 import { formFor } from './world.js';
-import { GATES } from './script.js';
+import { GATES, DOORS } from './script.js';
 import { releaseGain } from './game.js';
 import { img, pic, place, heroImg, btn, dot, elTag, elColor, bar, hpCol, esc } from './ui.js';
 import { icon } from './icons.js';
@@ -35,11 +35,12 @@ function intentText(S, B) {
   if (S.raid.twist === 'dark') return ['Too dark to see its next move', ''];
   if (B.intent === 'wind') return ['Next: winding up', 'danger'];
   if (B.intent === 'guard') return ['Next: guard, takes 60% less', ''];
+  if (B.intent === 'listen') return ['Next: it listens, no move', ''];
   if (B.intent === 'toll') return [`Next: the toll. Guard, or all lose ${pct(TOLL)}%`, 'danger'];
   const m = enemyMove(e, B.intent), n = Math.round(expected(S, e, p, m)), k = matchup(S, m.el, p);
   return [`Next: ${m.name}, about ${n}${k > 1 ? ', strong' : k < 1 ? ', weak' : ''}`, B.intent === 'heavy' || n >= p.hp ? 'danger' : ''];
 }
-const raidbar = (R, still) => `<div class="raidbar"><div><span class="n">${esc(R.title)}</span><small class="mute">${R.phase === 'battle' || R.phase === 'doors' ? (R.idx >= R.rooms && (R.phase === 'doors' || ['boss', 'sovereign'].includes(R.battle?.enemy.kind)) ? 'Boss' : `Room ${Math.min(R.rooms, R.idx + (R.phase === 'doors' ? 1 : 0))} of ${R.rooms}`) : ''}</small></div>${!still && (R.phase === 'doors' || R.phase === 'battle') ? btn({ ui: 'sheet', type: 'retreat' }, 'Leave', 'plain') : '<span style="height:44px"></span>'}</div>`;
+const raidbar = (R, still) => `<div class="raidbar"><div><span class="n">${esc(R.title)}</span><small class="mute">${R.phase === 'battle' || R.phase === 'doors' ? (R.idx >= R.rooms && (R.phase === 'doors' || ['boss', 'sovereign'].includes(R.battle?.enemy.kind)) ? 'Boss' : R.kind === 'final' && R.rooms === 1 ? 'The way in' : `Room ${Math.min(R.rooms, R.idx + (R.phase === 'doors' ? 1 : 0))} of ${R.rooms}`) : ''}</small></div>${!still && (R.phase === 'doors' || R.phase === 'battle') ? btn({ ui: 'sheet', type: 'retreat' }, 'Leave', 'plain') : '<span style="height:44px"></span>'}</div>`;
 
 function bench(S, party, lead, swap) {
   return `<div class="bench">${party.map((u, k) => `<button class="${u.hp > 0 ? '' : 'down'}" aria-label="${esc(u.name)}, ${u.hp} of ${u.max} health" aria-pressed="${k === lead}" data-a='${JSON.stringify(swap(k))}' ${u.hp > 0 && k !== lead ? '' : 'disabled'}>${unitImg(S, u)}${dot(u.el)}${bar(u.hp, u.max, hpCol(u.hp / u.max))}</button>`).join('')}</div>`;
@@ -70,11 +71,19 @@ function battle(S, R) {
   <div class="controls" id="controls">${choose ? '' : `<div class="moves">${moves}</div><div class="skills"><span class="mana"><span class="row" style="gap:4px">${icon('mana')}${B.mana}/${manaMax(S)}</span></span>${S.hunter.skills.map(k => btn({ type: 'cast', id: k }, `${SKILLS[k].name}${blow(k) ? ` <b>${blow(k)}</b>` : ''}`, 'cold', B.skillUsed || B.mana < SKILLS[k].cost || (k === 'rise' && (R.riseUsed || !R.party.some(u => u.hp <= 0))), B.skillUsed ? 'One each round' : `${SKILLS[k].cost} mana`).replace('<button', `<button title="${SKILLS[k].text}"`)).join('')}</div>`}${bench(S, R.party, choose ? -1 : B.lead, k => ({ type: 'swap', k }))}</div>`;
 }
 
-const DOOR = { spring: ['spring', 'Spring', 'Heal 40%, refill mana', '#58e6c8'], cache: ['cache', 'Cache', 'Gold or insight', '#f0c67a'] };
+const DOOR = { spring: ['spring', 'Spring', 'Heal 40%, refill mana', '#58e6c8'], cache: ['cache', 'Cache', 'Gold or insight', '#f0c67a'], rope: ['rope', 'Bell rope', 'One crown tolls. It misses the first.', '#9ab6ff'], bag: ['bag', 'Packed bag', `Everyone heals ${BANDAGE * 100}% when a crown breaks`, '#f0c67a'] };
+// What is said at this door. It goes by the place and the day, so it stays the same while you look, and after you have been away.
+function atDoor(S, R) {
+  const last = R.idx >= R.rooms, one = list => list[(R.i + S.day + (last ? 0 : R.idx)) % list.length], own = R.first ? DOORS.first : DOORS[R.kind];
+  if (R.kind === 'final') return last ? DOORS.final.last : DOORS.final.into;
+  if (last) return R.story ? GATES[R.story].doors[2] : own ? own[1] : one(DOORS.last[R.sp]);
+  if (R.idx) return `${R.story ? GATES[R.story].doors[1] : one(DOORS.on)} Choose one.`;
+  return `${R.story ? GATES[R.story].doors[0] : R.twist ? `${TWISTS[R.twist].name}. ${TWISTS[R.twist].text}` : own ? own[0] : one(DOORS.into[SPECIES[R.sp].el])} ${R.kind === 'field' ? 'Choose one.' : 'Choose a way in.'}`;
+}
 function doors(S, R) {
   const boss = R.idx >= R.rooms, e = R.sp;
   const foe = d => `${img(d.sp, formFor(d.lv))}<span>${SPECIES[d.sp].names[formFor(d.lv)]}</span><small class="row" style="justify-content:center;gap:5px">${dot(SPECIES[d.sp].el)}${d.type === 'elite' ? 'Elite, double loot' : `Level ${d.lv}`}</small>`;
-  return `<div class="stage"><div id="lead" class="unit" style="left:50%;translate:-50%;width:min(80cqw,100cqh)">${unitImg(S, R.party[R.lead])}</div></div><div class="log">${R.note ? esc(R.note) : boss ? 'The last door. Something large is breathing behind it.' : R.idx ? 'Two ways on. Choose one.' : `${R.twist ? `${TWISTS[R.twist].name}. ${TWISTS[R.twist].text}` : 'The gate shuts behind you.'} Choose a way in.`}</div>
+  return `<div class="stage"><div id="lead" class="unit" style="left:50%;translate:-50%;width:min(80cqw,100cqh)">${unitImg(S, R.party[R.lead])}</div></div><div class="log">${R.note ? esc(R.note) : atDoor(S, R)}</div>
   <div class="controls"><div class="doors">${boss ? `<button class="gate one" data-a='{"type":"door","k":0}'>${R.kind === 'final' ? img('sovereign', 0, 'final') : R.story ? pic(storyPic(S, R.story)) : img(e, formFor(R.lv))}<span style="text-align:left">Face the boss<small>${R.kind === 'final' ? 'Dusk Sovereign, three crowns' : R.story ? `${GATES[R.story].boss}, level ${R.lv}` : `${SPECIES[e].names[formFor(R.lv)]}, ${ELEMENTS[SPECIES[e].el].name}, level ${R.lv}`}</small></span></button>` : R.doors.map((d, k) => `<button style="--c:${DOOR[d.type] ? DOOR[d.type][3] : elColor(SPECIES[d.sp].el)}" data-a='{"type":"door","k":${k}}'>${DOOR[d.type] ? `${icon(DOOR[d.type][0])}<span>${DOOR[d.type][1]}</span><small>${DOOR[d.type][2]}</small>` : foe(d)}</button>`).join('')}</div>${bench(S, R.party, R.lead, k => ({ type: 'front', k }))}<small class="mute center">Tap a portrait to choose who fights first.</small></div>`;
 }
 

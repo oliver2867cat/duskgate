@@ -26,7 +26,7 @@ test('land goes on helping at the Last Gate after somebody gains a level', () =>
   const backed = when => { for (const u of S.raid.party) { const s = u.ref === 'hunter' ? hunterStats(S) : shadowStats(S, S.shadows.find(s => s.id === u.ref)); assert.equal(u.max, Math.round(s.hp * land), `${u.name}, health ${when}`); assert.ok(Math.abs(u.atk / (s.atk * land) - 1) < 1e-9, `${u.name}, attack ${when}`); } };
   backed('on the way in');
   for (const who of [S.hunter, ...S.shadows]) who.xp = xpNeed(who.lv) - 1;
-  ok(S, { type: 'door', k: 0 }); S.raid.battle.enemy.hp = 1; S.raid.battle.intent = 'none'; ok(S, { type: 'move', id: 'strike' });
+  for (let n = 0; n < 9 && S.raid.phase === 'doors'; n++) ok(S, { type: 'door', k: 0 }); while (S.story.at) read(S); S.raid.battle.enemy.hp = 1; S.raid.battle.intent = 'none'; ok(S, { type: 'move', id: 'strike' });
   assert.deepEqual([S.hunter, ...S.shadows].map(w => w.lv), [51, 51, 51, 51]); backed('after a level');
 });
 

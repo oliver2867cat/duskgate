@@ -63,10 +63,21 @@ export function makeWorld(S) {
 
 export const formFor = lv => lv >= 30 ? 2 : lv >= 14 ? 1 : 0;
 export const gateLevel = day => GATE_PACE[0] + day * GATE_PACE[1];
+// What stands in a new gate: nobody who is out there already or fell in the last two days, sooner a kind you have never raised, and of
+// an element the map is short of.
+function kindFor(S) {
+  const open = S.map.filter(t => t.gate && !t.gate.story).map(t => t.gate.sp), els = open.map(k => SPECIES[k].el);
+  return weighted(S, SPECIES_KEYS.map(k => [k, (open.includes(k) ? 1e-12 : 1) * (S.day - (S.beaten?.[k] ?? -9) < 3 ? 1e-6 : 1) * (S.seen.includes(k) ? 1 : 3) * [6, 2, 1][Math.min(2, els.filter(e => e === SPECIES[k].el).length)]]));
+}
+// What a gate of the story has taught you is what you meet next, and more of the others have a twist the more you know.
+function twistFor(S) {
+  const learned = k => !TWISTS[k].after || S.story.shut.includes(TWISTS[k].after), known = Object.keys(TWISTS).filter(learned);
+  return chance(S, 0.4 + 0.05 * known.filter(k => TWISTS[k].after).length) ? weighted(S, known.map(k => [k, TWISTS[k].after ? 2 : 1])) : null;
+}
 export function openGate(S, t, lv, sp, days) {
   lv = Math.max(1, Math.round(lv));
-  t.gate = { rank: rankOf(lv), lv, sp: sp || pick(S, SPECIES_KEYS), days: days ?? 5 + int(S, 0, 2) };
-  if (lv > 3 && t.owner !== 0 && chance(S, 0.4)) t.gate.twist = pick(S, Object.keys(TWISTS)); // on your own land its price is enough to think about
+  t.gate = null; t.gate = { rank: rankOf(lv), lv, sp: sp || kindFor(S), days: days ?? 5 + int(S, 0, 2) };
+  const twist = lv > 3 && t.owner !== 0 && twistFor(S); if (twist) t.gate.twist = twist; // on your own land its price is enough to think about
   if (t.owner === 0 && has(S, 'wardens')) t.gate.days += 2;
   return t.gate;
 }

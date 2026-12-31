@@ -86,7 +86,7 @@ const elOf = sh => SPECIES[sh.sp].el, inParty = S => S.party.map(id => S.shadows
 function danger(S, lv, twist, el) {
   const team = inParty(S), mine = [S.hunter.lv, ...team.map(s => s.lv)], avg = mine.reduce((a, b) => a + b, 0) / mine.length - (mine.length < 3 ? 1.5 : 0);
   const help = !el ? 0 : team.some(s => elOf(s) === beatenBy(el)) ? 2 : team.filter(s => elOf(s) === beats(el)).length > 1 ? -1 : 0;
-  const d = Math.round(avg - lv) + help + LEVELS[S.level].edge - ({ frenzy: 2, still: 2, hoard: 1, deep: 1 }[twist] || 0);
+  const d = Math.round(avg - lv) + help + LEVELS[S.level].edge - (TWISTS[twist]?.risk || 0);
   return d >= 2 ? ['Easy', 'ice'] : d >= 0 ? ['Even fight', 'ice'] : d >= -2 ? ['Hard', 'sun'] : ['Deadly', 'bad'];
 }
 export function panel(S, sel) {

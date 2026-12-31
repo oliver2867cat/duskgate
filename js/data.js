@@ -86,14 +86,20 @@ export const studyCost = n => Math.round(120 * 1.2 ** n);
 // Essence for each further star.
 export const TEMPER_COST = [90, 240, 600, 1400];
 
-// Some gates come with a twist, so which one to raid is a real question.
+// Some gates come with a twist, so which one to raid is a real question. after: the gate of the story whose boss teaches others its way of
+// fighting (see battle.js), once it is shut. hp, swing, pips: what else that does to them (their health, rounds from one heavy blow to the next, balance).
+// loot: what is multiplied. stars: how good its shadow is at least. risk: how many levels harder it makes the gate, measured over thousands of raids.
 export const TWISTS = {
-  hoard: { name: 'Hoard', text: 'Double loot, but the boss is tougher.' },
-  frenzy: { name: 'Blood scent', text: 'Foes hit a third harder. 50% more experience.' },
-  dark: { name: 'Blind dark', text: 'The enemy hides its next move. Triple insight.' },
+  hoard: { name: 'Hoard', text: 'Double loot, but the boss is tougher.', risk: 1, loot: { gold: 2, ess: 2, ins: 2 } },
+  frenzy: { name: 'Blood scent', text: 'Foes hit a third harder. 50% more experience.', risk: 2 },
+  dark: { name: 'Blind dark', text: 'The enemy hides its next move. Triple insight.', loot: { ins: 3 } },
   twins: { name: 'Twins', text: 'Two weaker bosses in a row, the last easier to raise.' },
-  deep: { name: 'Deep', text: 'One more room, and a shadow with 3 stars or more.' },
-  still: { name: 'Dead air', text: 'No mana comes back by itself in fights. Triple essence.' },
+  deep: { name: 'Deep', text: 'One more room, and a shadow with 3 stars or more.', risk: 1, stars: 3 },
+  still: { name: 'Dead air', text: 'No mana comes back by itself in fights. Triple essence.', risk: 2, loot: { ess: 3 } },
+  brace: { name: 'Braced', text: 'Blows only chip the boss until it stumbles. Double loot.', after: 'warden', risk: 1, hp: 0.75, swing: 5, pips: 3, loot: { gold: 2, ess: 2, ins: 2 } },
+  toll: { name: 'Tolling', text: 'Every third round hurts everyone. Triple essence.', after: 'bell', risk: 1, hp: 0.9, loot: { ess: 3 } },
+  turn: { name: 'Turncoat', text: 'It becomes what beats you. A shadow of 3 stars or more.', after: 'understudy', risk: 1, hp: 1.1, stars: 3 },
+  tally: { name: 'Reckoning', text: 'Swap often, or it hits ever harder. Double loot.', after: 'tally', risk: 1, hp: 1, loot: { gold: 2, ess: 2, ins: 2 } },
 };
 
 export const TERRAIN = {

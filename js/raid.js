@@ -1,9 +1,9 @@
 // Raids: doors, rooms, loot, experience and raising a fallen boss.
-import { SPECIES, SPECIES_KEYS, GUILDS, LEVELS, FOES, LAST_DAY, rankOf } from './data.js';
+import { SPECIES, SPECIES_KEYS, GUILDS, LEVELS, FOES, TWISTS, LAST_DAY, rankOf } from './data.js';
 import { rnd, int, pick, chance, shuffle, weighted } from './rng.js';
 import { xpNeed, levelUp, hunterUnit, shadowUnit, hunterStats, shadowStats, enemyUnit, teach, startBattle, battleAct, manaMax, bump, deed } from './battle.js';
 import { formFor, owned, rivalOf, like, touches } from './world.js';
-import { GATES } from './script.js';
+import { GATES, DOORS } from './script.js';
 
 const has = (S, t) => S.tech.done.includes(t);
 // Whoever comes out of a gate of the story takes up nobody's place.
@@ -20,7 +20,7 @@ export function beginRaid(S, kind, t) {
     Object.assign(R, { rival: r.id, lv: Math.round(r.power + (kind === 'siege' && t.i === r.seat ? 4 : 0)), sp: pick(S, SPECIES_KEYS), rooms: 1, title: kind === 'siege' ? `Siege of ${t.name}` : `Battle for ${t.name}` });
     R.rank = rankOf(R.lv);
   }
-  if (kind === 'final') Object.assign(R, { lv: sovereignLevel(S), sp: 'stag', rank: 5, rooms: 2, title: 'The Last Gate' });
+  if (kind === 'final') Object.assign(R, { lv: sovereignLevel(S), sp: 'stag', rank: 5, rooms: 1, title: 'The Last Gate' });
   R.party = [hunterUnit(S), ...S.party.map(id => shadowUnit(S, S.shadows.find(s => s.id === id)))];
   R.lead = R.party.length > 1 ? 1 : 0;
   S.raid = R;
@@ -43,17 +43,16 @@ export function muster(S) {
 export const list = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 function makeDoors(S) {
-  const R = S.raid;
-  const foe = () => chance(S, 0.55) ? pick(S, SPECIES_KEYS.filter(k => SPECIES[k].el === SPECIES[R.sp].el)) : pick(S, SPECIES_KEYS);
-  if (R.kind === 'final') { R.doors = [0, 1].map(() => ({ type: 'elite', sp: pick(S, SPECIES_KEYS), lv: R.lv - 2 })); return; }
-  const one = () => {
-    const type = weighted(S, [['fight', 62], ['elite', R.lv > 4 ? 18 : 0], ['spring', R.idx ? 10 : 3], ['cache', 11]]);
+  const R = S.raid, met = R.met ||= [];
+  if (R.kind === 'final') { R.doors = [{ type: 'rope' }, { type: 'bag' }]; return; } // nobody is in the way. Two people left something here for you.
+  // Behind every door is somebody new: nobody you have seen in here, and not the one at the end. Half of the first ones share its element.
+  const foe = () => { const sp = weighted(S, SPECIES_KEYS.map(k => [k, k === R.sp || met.includes(k) ? 0 : SPECIES[k].el === SPECIES[R.sp].el ? 6 : 1])); met.push(sp); return sp; };
+  const one = other => {
+    const type = weighted(S, [['fight', 62], ['elite', R.lv > 4 ? 18 : 0], ['spring', other === 'spring' ? 0 : R.idx ? 10 : 3], ['cache', other === 'cache' ? 0 : 11]]);
     return { type, ...(type === 'fight' || type === 'elite' ? { sp: foe(), lv: Math.max(1, R.lv - 2 + int(S, -1, 1)) } : {}) };
   };
   if (R.first) { R.doors = [{ type: 'fight', sp: foe(), lv: 1 }, { type: 'cache' }]; return; }
-  const a = one(); let b = one();
-  for (let k = 0; k < 8 && (a.type === b.type && (a.sp === b.sp || !a.sp)); k++) b = one();
-  R.doors = [a, b];
+  const a = one(); R.doors = [a, one(a.type)];
 }
 
 /* ---------- experience ---------- */
@@ -88,7 +87,7 @@ function onKill(S) {
     const k = { fight: 1, elite: 2.2, boss: 3, sovereign: 6 }[e.kind];
     R.loot.gold += Math.round((6 + e.lv * 0.9) * k); R.loot.ess += Math.round((2 + e.lv * 0.3) * k);
     if (e.kind === 'boss') R.loot.ins += Math.round(3 + e.lv * 0.2);
-    if (R.twist && e.kind === 'boss' && !R.battle.queue.length) { const x = { hoard: { gold: 2, ess: 2, ins: 2 }, dark: { ins: 3 }, still: { ess: 3 } }[R.twist] || {}; for (const w in x) R.loot[w] *= x[w]; }
+    if (R.twist && e.kind === 'boss' && !R.battle.queue.length) { const x = TWISTS[R.twist].loot; for (const w in x) R.loot[w] *= x[w]; }
     ev.push({ t: 'xp', ups });
   };
 }
@@ -108,6 +107,7 @@ export function openDoor(S, k) {
   if (!d) return { err: 'No such door.' };
   R.idx++;
   if (d.type === 'fight' || d.type === 'elite') { const e = enemyUnit(S, d.sp, formFor(d.lv), d.lv, d.type); if (R.first && !S.shadows.length) soften(e, 0.46, 0.48); fight(S, [e]); return { ev }; }
+  if (d.type === 'rope' || d.type === 'bag') { R.took = d.type; R.note = DOORS.final[d.type](S.story.done.includes('bell-opens')); advance(S); return { ev }; }
   if (d.type === 'spring') {
     for (const u of R.party) if (u.hp > 0) u.hp = Math.min(u.max, Math.round(u.hp + u.max * 0.4));
     R.mana = manaMax(S); R.note = 'A clear spring. The party heals 40% and your mana is full.';
@@ -140,7 +140,7 @@ function bossRoom(S) {
     const cut = 1 - muster(S).cut;
     fight(S, ['duelist', 'golem', 'candle'].map((sp, k) => {
       const u = enemyUnit(S, sp, 2, R.lv, 'sovereign', 'Dusk Sovereign');
-      u.crown = 3 - k; u.hold = true; teach(u, ['tally', 'toll', 'turn'][k]); u.max = Math.round(u.max * cut * (k === 2 ? 1.15 : 1)); u.hp = u.max;
+      u.crown = 3 - k; u.hold = true; teach(u, ['tally', 'toll', 'turn'][k]); if (k === 1 && R.took === 'rope') u.listens = true; u.max = Math.round(u.max * cut * (k === 2 ? 1.15 : 1)); u.hp = u.max;
       return u;
     }));
     return;
@@ -151,6 +151,7 @@ function bossRoom(S) {
   if (R.first) soften(e, ...(S.shadows.length ? [0.52, 0.7] : [0.4, 0.44]));
   if (name) e.keeper = name;
   if (R.twist === 'hoard') e.max = e.hp = Math.round(e.max * 1.25);
+  const w = TWISTS[R.twist]; if (w?.after) { teach(e, R.twist); e.max = e.hp = Math.round(e.max * w.hp); if (w.swing) e.swing = w.swing; if (w.pips) e.pip = e.pips = w.pips; }
   if (R.twist === 'twins') { e.max = e.hp = Math.round(e.max * 0.62); return fight(S, [e, structuredClone(e)]); }
   fight(S, [e]);
 }
@@ -184,13 +185,13 @@ function pay(S, share = 1) {
 function bossDown(S, e) {
   const R = S.raid, t = S.map[R.i];
   R.won = true; R.note = null;
-  S.stats.raids++;
+  S.stats.raids++; if (R.kind !== 'final') (S.beaten ||= {})[R.sp] = S.day; // it stays away for a while
   if (R.kind === 'gate') {
     t.gate = null; S.stats.gates[R.rank]++; bump(S, 'clear');
     if (R.story) { S.story.shut.push(R.story); S.hunter.points += R.points = 2; }
     const r = rivalOf(S, t.owner);
     if (r) { like(r, 10); R.note = `${GUILDS[r.key].name} will remember this.`; }
-    R.bind = { sp: R.sp, form: Math.max(0, formFor(R.lv) - 1), lv: Math.max(1, Math.min(R.lv - 1, S.hunter.lv + 6)), mettle: Math.max(R.twist === 'deep' ? 3 : 1, weighted(S, [[1, 30], [2, 32], [3, 22], [4, 11], [5, 5]])), tries: 3, sure: !S.shadows.length, open: !!e.st.open };
+    R.bind = { sp: R.sp, form: Math.max(0, formFor(R.lv) - 1), lv: Math.max(1, Math.min(R.lv - 1, S.hunter.lv + 6)), mettle: Math.max(TWISTS[R.twist]?.stars || 1, weighted(S, [[1, 30], [2, 32], [3, 22], [4, 11], [5, 5]])), tries: 3, sure: !S.shadows.length, open: !!e.st.open };
     if (R.story) Object.assign(R.bind, { mettle: 4, sure: true, name: GATES[R.story].bound, pic: e.pic });
     if (R.story && GATES[R.story].self) R.bind = null;
     R.phase = R.bind ? 'bind' : 'done';
@@ -213,7 +214,7 @@ export function epilogue(S) { pay(S); S.raid = null; S.over = 'won'; }
 // The last choice once more. What you found in there is yours already.
 export function backToChair(S) {
   const y = S.story; S.over = null; delete y.did.end; y.done = y.done.filter(id => id !== 'end');
-  S.raid = { kind: 'final', i: S.finale.tile, lv: sovereignLevel(S), sp: 'stag', rank: 5, title: 'The Last Gate', idx: 2, rooms: 2, phase: 'throne', won: true, loot: { gold: 0, ess: 0, ins: 0 }, party: [], lead: 0, battle: null, doors: null };
+  S.raid = { kind: 'final', i: S.finale.tile, lv: sovereignLevel(S), sp: 'stag', rank: 5, title: 'The Last Gate', idx: 1, rooms: 1, phase: 'throne', won: true, loot: { gold: 0, ess: 0, ins: 0 }, party: [], lead: 0, battle: null, doors: null };
 }
 // It keeps half the harm of every try, and the way to it stays clear, so that nobody has to start over. There is always a fight left in it.
 const worn = S => S.map[S.raid.i].gate?.worn || 0;

@@ -55,7 +55,7 @@ export const POISE = { elite: 2, boss: 3, sovereign: 4 }, OPEN = 1.5;
 // brace: blows do half until it staggers, and it swings often. toll: on every third round everybody is hurt.
 // turn: after every third round it becomes what beats your lead. tally: hits harder for each round the same one stands in front.
 // mirror: does next what you did last.
-export const TOLL = 0.22, COUNT = 0.2, COUNT_MAX = 5, TURNS = { flame: 'candle', thorn: 'briar', stone: 'golem', storm: 'duelist', tide: 'angler' };
+export const TOLL = 0.22, BANDAGE = 0.15, COUNT = 0.2, COUNT_MAX = 5, TURNS = { flame: 'candle', thorn: 'briar', stone: 'golem', storm: 'duelist', tide: 'angler' };
 export function teach(e, trick) { Object.assign(e, { trick, beat: 1, count: 0 }); if (trick === 'brace' || trick === 'mirror') e.pip = e.pips = 2; return e; }
 // Takes health away, and says if a crown held: each does so once, at half its health, and nothing more gets through until the round is over.
 function wound(u, n) {
@@ -174,7 +174,7 @@ export function pickIntent(S, B) {
   const e = B.enemy, big = e.kind !== 'fight';
   if (e.trick === 'mirror') { e.echo = B.last?.el || null; return B.last?.id || 'strike'; }
   if (e.wind) { e.wind = false; return 'heavy'; }
-  if (e.trick === 'toll' && e.beat === 3) return 'toll';
+  if (e.trick === 'toll' && e.beat === 3) return e.listens ? 'listen' : 'toll';
   if (e.trick === 'brace' && !e.cd.heavy) return 'wind';
   const opts = [['strike', 4]];
   if (!e.cd.elem) opts.push(['elem', 5]);
@@ -220,7 +220,8 @@ function enemyTurn(S, B, ev) {
   if (e.st.stun) { e.st.stun = 0; if (B.intent === 'heavy') e.wind = false; ev.push({ t: 'text', s: `${e.name} ${e.st.open ? 'staggers' : 'is stunned'} and loses its move` }); return; }
   if (B.intent === 'none') { ev.push({ t: 'text', s: `${e.name} cannot act` }); return; }
   if (B.intent === 'toll') return toll(B, ev);
-  if (B.intent === 'wind') { e.wind = true; e.cd.heavy = e.trick === 'brace' ? 3 : 4; ev.push({ t: 'wind', s: `${e.name} is winding up a heavy blow` }); return; }
+  if (B.intent === 'listen') { e.listens = false; ev.push({ t: 'text', s: 'It hears the rope, and forgets to toll' }); return; }
+  if (B.intent === 'wind') { e.wind = true; e.cd.heavy = e.swing || (e.trick === 'brace' ? 3 : 4); ev.push({ t: 'wind', s: `${e.name} is winding up a heavy blow` }); return; }
   const m = enemyMove(e, B.intent);
   useMove(S, B, ev, e, p, m, 'e');
   if (B.intent === 'guard') e.cd.guard = 3;
@@ -240,6 +241,7 @@ function settle(S, B, ev, onKill) {
     B.enemy = B.queue.shift();
     ev.push({ t: 'next', enemy: structuredClone(B.enemy) });
     B.fresh = true; // it stepped up during this very round, so it does not strike yet
+    if (R.took === 'bag') { for (const u of B.party) if (u.hp > 0) u.hp = Math.min(u.max, Math.round(u.hp + u.max * BANDAGE)); ev.push({ t: 'text', s: `There are bandages in the bag. Everyone heals ${BANDAGE * 100}%`, ...snap(B) }); }
   }
   if (p.hp <= 0 && B.phase !== 'replace') {
     if (p.ref !== 'hunter' && has(S, 'oath') && !R.oathUsed) {

@@ -286,6 +286,7 @@ export function validSave(S) {
     if (!good) return null;
     const here = id => S.shadows.some(s => s.id === id);
     S.party = S.party.filter(here); if ('read' in S.hunter && !(S.hunter.read >= 0)) delete S.hunter.read;
+    if (S.beaten && !(typeof S.beaten === 'object' && Object.values(S.beaten).every(Number.isFinite))) delete S.beaten;
     for (const t of S.map) { if (t.guard != null && !here(t.guard)) t.guard = null; if (t.gate?.sent) t.gate.sent = t.gate.sent.filter(here); }
     mendStory(S);
     return S;

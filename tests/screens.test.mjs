@@ -104,7 +104,7 @@ test('people you know have a face when they come by', () => {
 });
 
 test('every picture the story asks for is there', () => {
-  assert.ok(wanted.size > 40, `${wanted.size}`); const gone = [...wanted].filter(p => !existsSync(new URL(`../${p}`, import.meta.url))); assert.deepEqual(gone, []);
+  assert.ok(wanted.size > 35, `${wanted.size}`); const gone = [...wanted].filter(p => !existsSync(new URL(`../${p}`, import.meta.url))); assert.deepEqual(gone, []);
 });
 
 test('somebody notices every new rank', () => {

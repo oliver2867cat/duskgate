@@ -65,7 +65,7 @@ export function playRaid(S, skill, log) {
       let k = 0;
       if (R.doors && skill !== 'casual') {
         const hurt = R.party.reduce((s, u) => s + u.hp, 0) / R.party.reduce((s, u) => s + u.max, 0);
-        const val = d => d.type === 'spring' ? (hurt < 0.6 ? 5 : 1) : d.type === 'cache' ? 2 : d.type === 'fight' ? 3 : hurt > 0.8 ? 4 : 0;
+        const val = d => d.type === 'spring' ? (hurt < 0.6 ? 5 : 1) : d.type === 'cache' || d.type === 'rope' ? 2 : d.type === 'fight' || d.type === 'bag' ? 3 : hurt > 0.8 ? 4 : 0;
         k = val(R.doors[1]) > val(R.doors[0]) ? 1 : 0;
       }
       go(S, { type: 'door', k }, log);
