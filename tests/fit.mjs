@@ -19,8 +19,8 @@ export function fit(eyes = {}) {
   const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
   for (const e of root.querySelectorAll('.n, b, h1, h2, h3, button, small')) { if (e.closest('svg, .sr, .skills') || !seen(e) || !e.textContent.trim()) continue; const on = e.parentElement.closest('.card, .plate, button, .sheet, .panel, .controls, .item, main'), r = words(e), b = on?.getBoundingClientRect(); if (b && r.width && (r.right > b.right + 1 || r.left < b.left - 1 || e.getBoundingClientRect().top < b.top - 1 || (on.matches('.card, .plate, button') && e.getBoundingClientRect().bottom > b.bottom + 1))) out.push(`words run out of their box: ${label(e)}`); }
   for (const row of root.querySelectorAll('.row')) { if (row.closest('.sr') || !seen(row)) continue; const s = [...row.children].filter(c => seen(c) && c.textContent.trim() && !c.closest('.sr')).map(c => [words(c), c]); s.slice(1).forEach(([r, c], k) => { const [q, d] = s[k]; if (r.left < q.right - 2 && r.top < q.bottom - 4 && r.bottom > q.top + 4) out.push(`words on top of each other: ${label(d)} and ${label(c)}`); }); }
-  // Creatures are drawn square and people four wide to five tall, and that is how they have to look everywhere.
-  for (const i of root.querySelectorAll('img:not(.place)')) { if (!seen(i) || getComputedStyle(i).objectFit !== 'fill') continue; const w = i.offsetWidth / i.offsetHeight / (/who-/.test(i.src) ? 0.8 : 1); if (Math.abs(w - 1) > 0.03) out.push(`picture out of shape ${i.offsetWidth}x${i.offsetHeight}: ${i.src.replace(/.*\/|-\d.*/g, '')} in ${i.parentElement.className}`); }
+  // Creatures are drawn square, lying ones three wide to two tall and people four wide to five tall, and that is how they have to look everywhere.
+  for (const i of root.querySelectorAll('img:not(.place)')) { if (!seen(i) || getComputedStyle(i).objectFit !== 'fill') continue; const w = i.offsetWidth / i.offsetHeight / (/who-/.test(i.src) ? 0.8 : /-fell/.test(i.src) ? 1.5 : 1); if (Math.abs(w - 1) > 0.03) out.push(`picture out of shape ${i.offsetWidth}x${i.offsetHeight}: ${i.src.replace(/.*\/|-\d.*/g, '')} in ${i.parentElement.className}`); }
   // No picture stands in front of words. Pictures let taps through, so for a moment they don't.
   const solid = document.createElement('style'); solid.textContent = '* { pointer-events: auto !important; }'; document.head.append(solid); const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n; n = text.nextNode();) {
@@ -34,6 +34,18 @@ export function fit(eyes = {}) {
   const foe = document.querySelector('#foe img'), at = foe && eyes[foe.src.replace(/.*\/|\.webp.*/g, '')];
   if (at) { const r = foe.getBoundingClientRect(), x = r.left + r.width * at[0], y = r.top + r.height * at[1], by = r.width * .03; for (const s of innerHeight > 560 ? ['#foeplate', '#intent'] : ['#foeplate']) { // on the smallest phone its next move keeps to one row, and may cross a low head
     const p = box(s); if (p?.width && x - by < p.right && y - by < p.bottom && y + by > p.top) out.push(`you can't see its eyes behind ${s}: ${label(document.querySelector('#foeplate .n'))}`); } if (x + by > innerWidth) out.push(`its face is off the screen: ${label(document.querySelector('#foeplate .n'))}`); }
+  // Whoever stands on the stage stands on the floor painted behind them, not in the air in front of a wall. How far down each picture its floor begins:
+  const FLOOR = { flame: .47, thorn: .44, stone: .45, storm: .45, tide: .45, final: .45, crypt: .45, chapel: .56, stage: .47, vault: .58, hall: .49, throne: .48 }, wall = document.querySelector('.raid > .place'), stage = document.querySelector('.raid .stage');
+  if (wall && stage) {
+    const name = wall.src.match(/place-(\w+)/)[1], r = wall.getBoundingClientRect(), tall = Math.max(r.height, r.width * 2), ground = r.top + tall * FLOOR[name], log = (document.querySelector('.raid > .log') || stage).getBoundingClientRect().bottom;
+    for (const u of stage.querySelectorAll('.unit, #prize')) if (seen(u) && u.getBoundingClientRect().bottom < ground - 2) out.push(`in the air by ${Math.round(ground - u.getBoundingClientRect().bottom)}: ${u.id} in ${name}`);
+    const body = stage.querySelector('#prize.fell > img');
+    if (body?.naturalWidth) { // and whoever has fallen lies on it: the middle of the body is well below the foot of the wall, not just its nearest claw
+      const c = new OffscreenCanvas(72, 48).getContext('2d'); c.drawImage(body, 0, 0, 72, 48); const px = c.getImageData(0, 0, 72, 48).data, at = body.getBoundingClientRect(); let n = 0, rows = 0; for (let k = 0; k < 72 * 48; k++) if (px[k * 4 + 3] > 235) { n++; rows += Math.floor(k / 72) + 0.5; }
+      const low = Math.round(at.top + at.height * rows / n / 48 - ground); if (low < 10) out.push(`lies on the wall, ${10 - low} too high: ${body.src.replace(/.*\/|-fell.*/g, '')}`);
+    }
+    if (r.top > 1) out.push(`the picture of ${name} starts ${Math.round(r.top)} too low`); if (Math.min(r.bottom, r.top + tall) < log - 1) out.push(`the picture of ${name} ends ${Math.round(log - Math.min(r.bottom, r.top + tall))} too high`);
+  }
   const c = document.querySelector('.controls'); if (c && c.getBoundingClientRect().bottom > innerHeight + 1) out.push('controls fall off the bottom');
   const low = parseFloat(getComputedStyle(document.querySelector('nav') || document.body).paddingBottom) || 0; for (const b of document.querySelectorAll('nav button')) if (b.getBoundingClientRect().bottom > innerHeight - low + 1) out.push('tabs under the home indicator');
   const m = document.querySelector('.mapbox'); if (m && innerWidth > 350 && m.clientHeight < 240) out.push(`map only ${m.clientHeight} tall`);
@@ -46,5 +58,5 @@ export function fit(eyes = {}) {
   }
   return out;
 }
-export const note = (found, f, where) => { const k = f.replace(/\d+x\d+/, 'WxH'); found.set(k, [...(found.get(k) || []), `${where}${k === f ? '' : ` ${f.match(/\d+x\d+/)[0]}`}`]); };
+export const note = (found, f, where) => { const k = f.replace(/\d+x\d+/, 'WxH').replace(/(in the air by|on the wall,|starts|ends) \d+/, '$1 so much'); found.set(k, [...(found.get(k) || []), `${where}${k === f ? '' : ` ${f.match(/\d+(x\d+)?/)[0]}`}`]); };
 export function report(found) { console.log(found.size ? [...found].map(([k, v]) => `${k}   [${[...new Set(v)].slice(0, 5).join(', ')}${v.length > 5 ? `, +${v.length - 5}` : ''}]`).join('\n') : 'every screen fits'); return found.size ? 1 : 0; }

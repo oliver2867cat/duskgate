@@ -10,6 +10,7 @@
     "shelf": "node tests/shelf.mjs",
     "sizes": "node tests/sizes.mjs && node tests/storysizes.mjs",
     "talk": "node tests/talk.mjs",
+    "rise": "node tests/rise.mjs",
     "twice": "node tests/twice.mjs",
     "monkey": "node tests/monkey.mjs 2500 1 24 49",
     "pace": "node tests/pace.mjs all 14",

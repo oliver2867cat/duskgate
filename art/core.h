@@ -383,13 +383,13 @@ struct Look {
   V aura{.05f, .22f, 1}, aura2{.3f, .08f, .9f}; float smoke = 0, exposure = 1, bloom = 1;
   V eye{.35f, .75f, 1};
   V mist{}, haze{}; float mistTop = 0, mistHex = 0, hazeFrom = 0, hazeDeep = 0, hazeFall = 3; // ground mist, and the colour things fade to far away
-  int steps = 46; float dim = 0; // how finely hanging light is sampled, and how much the frame darkens at its edges
+  V up{0, 1, 0}; int steps = 46; float dim = 0; // how finely hanging light is sampled, and how much the frame darkens at its edges
 };
-struct Cam { V eye, at; float fov = 22; float cx = 0, cy = 0; bool flat = false; float size = 2, far = 8; };
+struct Cam { V eye, at; float fov = 22; float cx = 0, cy = 0; bool flat = false; float size = 2, far = 8; V up{0, 1, 0}; float floor = -99; }; // floor: how high the ground is that a body lies on, if there is any
 struct Image { int w, h; std::vector<V> col, glow; std::vector<float> a, depth; };
 
 inline V sky(const Look& L, V d) {
-  V c = mix(L.skyLow, L.skyTop, smooth(-.3f, .9f, d.y));
+  V c = mix(L.skyLow, L.skyTop, smooth(-.3f, .9f, dot(d, L.up)));
   for (auto& l : L.lamps) if (l.reach <= 0) c += l.col * (.34f * smooth(.72f, .97f, dot(d, l.dir)));
   return c;
 }
@@ -401,7 +401,7 @@ inline float ggx(V n, V v, V l, float a) {
 
 inline Image render(const Sculpt& S, const Look& L, const Cam& C, int W, int H, int aa, int lightSamples, uint32_t seed = 1) {
   Image I{W, H, std::vector<V>(W * H), std::vector<V>(W * H), std::vector<float>(W * H), std::vector<float>(W * H)};
-  V f = norm(C.at - C.eye), r = norm(cross(f, {0, 1, 0})), u = cross(r, f);
+  V f = norm(C.at - C.eye), r = norm(cross(f, C.up)), u = cross(r, f);
   float z = 1 / std::tan(C.fov * .5f * 3.14159f / 180), R = len(C.at - C.eye), tmax = R + C.far, px = C.flat ? C.size * 2 / H : 2 * R / (z * H);
   Sculpt::parallel(H, [&](int y) {
     Rng g(seed * 7919u + uint32_t(y) * 104729u);
@@ -413,6 +413,11 @@ inline Image render(const Sculpt& S, const Look& L, const Cam& C, int W, int H, 
         if (C.flat) { o = C.eye + r * (sx * C.size) + u * (sy * C.size); d = f; }
         float t = .01f; int hit = -1; bool ok = S.trace(o, d, t, tmax, hit, px * .35f) && hit >= 0, through = false;
         V pc; for (auto& q : S.portals) { float tp = ok ? t : tmax; if (portal(q, o, d, tp, pc)) { ok = false; t = tp; through = true; } }
+        // Of the ground you see only the dark a body leaves on it: how much of what is above that spot is in the way.
+        if (C.floor > -9) if (float dn = dot(d, C.up); dn < -1e-4f) if (float tf = (C.floor - dot(o, C.up)) / dn; tf > 0 && (!ok || tf < t)) {
+          ok = false; V p = o + d * tf + C.up * (S.bs * .6f); float shut = 0; for (int k = 0; k < 20; k++) shut += 1 - S.clear(p, norm(C.up + norm(g.ball()) * .98f), 1.6f);
+          cover += clamp(shut / 20 * 1.4f - .06f) * smooth(.3f, .02f, S.outside(p)) * .94f;
+        }
         if (through) { cover++; dep += t; em += pc; }
         else if (ok) {
           V p = o + d * t; float e = std::max(px * .6f, .0011f);

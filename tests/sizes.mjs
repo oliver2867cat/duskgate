@@ -1,8 +1,10 @@
 // Measures every screen on several phones: text under 13 px, touch targets under 44 px, anything cut off or sticking out. node tests/sizes.mjs [day]
+import { readdirSync } from 'node:fs';
 import { serve, chromium } from './shot.mjs';
 import { newGame, act } from '../js/game.js';
 import { newGame as born } from './stage.mjs';
 import { EVENTS } from '../js/events.js';
+import { cap } from '../js/raid.js';
 import * as bot from './bot.mjs';
 import { PHONES, EYES, fit, note, report } from './fit.mjs';
 const DAY = +process.argv[2] || 30, STOP = Symbol('stop');
@@ -11,6 +13,10 @@ const mid = until(newGame(9, 'standard'), S => S.day >= DAY && !S.raid && !S.rep
   fresh: born(9, 'standard'), mid, doors: from(S => S.raid?.phase === 'doors' && !S.story.at), fight: from(S => S.raid?.battle?.phase === 'act' && S.raid.battle.round > 1 && !S.story.at), bind: from(S => S.raid?.phase === 'bind' && !S.story.at), done: from(S => S.raid?.phase === 'done' && !S.story.at), report: from(S => S.report && !S.raid && !S.story.at), final: from(S => S.raid?.kind === 'final' && S.raid.battle && !S.story.at),
 };
 const events = Object.keys(EVENTS).map(id => { const S = structuredClone(mid), e = EVENTS[id].set(S); S.event = e && { id, ...e }; return S.event && S; }).filter(Boolean);
+// Whatever has fallen, with as much as there can be to say and to press under it, and with as little.
+const bodies = readdirSync(new URL('../img', import.meta.url)).filter(f => /-fell\.webp$/.test(f)), full = structuredClone(states.bind), boss = structuredClone(states.bind);
+Object.assign(full.raid, { lv: 30, story: null, bind: { ...full.raid.bind, form: 1, tries: 3, open: true, sure: false, name: undefined } }); while (full.shadows.length < cap(full)) full.shadows.push({ ...full.shadows[0], id: full.nextId++ }); full.ess = 900;
+Object.assign(boss.raid, { lv: 14, story: 'warden', bind: { ...boss.raid.bind, sp: 'golem', form: 1, pic: 'golem-1-pale', name: 'Lintel', tries: 3, open: false, sure: true } });
 const server = await serve(4555), browser = await chromium.launch(), found = new Map();
 const opener = page => async S => { await page.evaluate(s => { localStorage.clear(); localStorage.setItem('duskgate.save', s); }, JSON.stringify(S)); await page.reload(); await page.click('text=Continue'); };
 await Promise.all(PHONES.map(async ([w, h, bottom]) => {
@@ -20,6 +26,7 @@ await Promise.all(PHONES.map(async ([w, h, bottom]) => {
   const open = opener(page);
   await look('title'); await page.click('text=New campaign'); await look('levels'); await page.click('text=Standard'); await page.waitForTimeout(420); await look('first scene');
   for (const n of ['fresh', 'doors', 'fight', 'bind', 'done', 'report', 'final']) { await open(states[n]); await look(n); }
+  for (const [n, S] of Object.entries({ 'much to say': full, 'little to say': boss })) { await open(S); await look(`raising, ${n}`); for (const f of bodies) { await page.evaluate(async src => { const i = document.querySelector('#prize.fell > img'); i.src = src; await i.decode(); }, `img/${f}`); await look(`raising, ${n}`); } }
   await open(states.mid); await look('map');
   // every kind of region
   const spots = await page.evaluate(async () => { const S = JSON.parse(localStorage.getItem('duskgate.save')), m = await import('./js/map.js'), W = await import('./js/world.js'), pick = [t => t.gate?.twist && W.canReach(S, t), t => t.gate && !W.canReach(S, t), t => t.owner === 0 && !t.hall && !t.gate, t => t.owner === -1 && W.touches(S, t) && !t.gate, t => t.owner > 0 && !t.gate, t => t.hall]; const c = document.querySelector('.mapbox canvas').getBoundingClientRect(), k = Math.min(c.width / m.MAP_W, c.height / m.MAP_H); return pick.map(f => S.map.find(t => t.land && f(t))).filter(Boolean).map(t => { const [x, y] = m.centre(t.i); return [c.left + (c.width - m.MAP_W * k) / 2 + x * k, c.top + (c.height - m.MAP_H * k) / 2 + y * k]; }); });

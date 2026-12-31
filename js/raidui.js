@@ -3,6 +3,7 @@ import { SPECIES, ELEMENTS, SKILLS, TWISTS, twistText, LAST_DAY } from './data.j
 import { movesOf, enemyMove, expected, skillBlow, held, matchup, manaMax, shadowName, kindName, staggers, nextCoat, TOLL, BANDAGE, COUNT } from './battle.js';
 import { bindChance, boostCost, cap, storyPic } from './raid.js';
 import { formFor } from './world.js';
+import { FEET } from './feet.js';
 import { GATES, DOORS } from './script.js';
 import { releaseGain } from './game.js';
 import { img, pic, place, heroImg, btn, dot, elTag, elColor, bar, hpCol, esc } from './ui.js';
@@ -13,6 +14,12 @@ import { sound } from './sound.js';
 const EYES = { hound: .23, crow: .32, serpent: .33, bat: .35, stag: .37, golem: .37, angler: .43, spider: .43, hunter: .44, briar: .47, jelly: .48, duelist: .49, candle: .51 };
 export const foeImg = u => u.crown ? img('sovereign', 0, u.el) : u.pic ? pic(u.pic) : img(u.sp, u.form);
 const unitImg = (S, u) => u.ref === 'hunter' ? heroImg(S) : img(u.sp, u.form, 'shadow', true);
+// On its feet: every picture has its own margin, so each one is let down onto the floor (see feet.js), with the dark right under it. Some never touch the ground.
+const FLOATS = ['bat', 'jelly', 'angler'];
+const stand = one => {
+  const [, name, sp] = /img\/((\w+)-\d)/.exec(one), [x, w, b] = FEET[name], up = FLOATS.includes(sp);
+  return `<i class="ground${up ? ' far' : ''}" style="--x:${one.includes('class="flip"') ? 100 - x : x}%;--w:${w}%;--b:${b}%"></i>${one.replace('<img', `<img style="--b:${up ? 0 : b}%"`)}`;
+};
 const STATES = [['burn', 'Burning'], ['weak', 'Weak'], ['sunder', 'Sundered'], ['rally', 'Emboldened'], ['stun', 'Stunned'], ['dodge', 'Will dodge']];
 // Staggered: it is going to lose its move. Off balance: it has lost that already, and still takes half again as much.
 const states = u => `${u.rage ? '<span class="bad">Cornered</span>' : ''}${u.st.open ? `<span>${u.st.stun ? 'Staggered' : 'Off balance'}</span>` : ''}${STATES.filter(([k]) => u.st[k] && !(k === 'stun' && u.st.open)).map(([, n]) => `<span>${n}</span>`).join('')}`;
@@ -55,7 +62,7 @@ export function raidView(S) {
 // Who is in the fight, how they are, and what the foe does next.
 function arena(S, R) {
   const B = R.battle, p = R.party[B.lead], e = B.enemy, [say, cls] = intentText(S, B);
-  return `<div class="stage"><div id="foe" class="unit ${e.crown ? 'crown' : e.kind !== 'fight' ? 'big' : ''}${R.twist === 'crown' && e.kind === 'boss' ? ' worn' : ''}" style="--eyes:${EYES[(e.pic || e.sp).split('-')[0]] || 1}">${foeImg(e)}</div>${p.ref === 'hunter' ? '' : `<div id="you" class="unit">${heroImg(S)}</div>`}<div id="lead" class="unit" ${p.hp > 0 ? '' : 'style="visibility:hidden"'}>${unitImg(S, p)}</div><div id="foeinfo"><div id="foeplate" class="plate">${plate(e, true, p)}</div><div id="intent" class="${cls}">${say}</div></div><div id="leadplate" class="plate">${plate(p)}</div></div>`;
+  return `<div class="stage"><div id="foe" class="unit ${e.crown ? 'crown' : e.kind !== 'fight' ? 'big' : ''}${R.twist === 'crown' && e.kind === 'boss' ? ' worn' : ''}" style="--eyes:${EYES[(e.pic || e.sp).split('-')[0]] || 1}">${stand(foeImg(e))}</div>${p.ref === 'hunter' ? '' : `<div id="you" class="unit">${stand(heroImg(S))}</div>`}<div id="lead" class="unit" ${p.hp > 0 ? '' : 'style="visibility:hidden"'}>${stand(unitImg(S, p))}</div><div id="foeinfo"><div id="foeplate" class="plate">${plate(e, true, p)}</div><div id="intent" class="${cls}">${say}</div></div><div id="leadplate" class="plate">${plate(p)}</div></div>`;
 }
 // The same while somebody talks about it.
 export const watched = S => `<div class="raid" data-who="fight" aria-hidden="true">${place(setOf(S.raid))}${raidbar(S.raid, true)}${arena(S, S.raid)}</div>`;
@@ -83,13 +90,14 @@ function atDoor(S, R) {
 function doors(S, R) {
   const boss = R.idx >= R.rooms, e = R.sp;
   const foe = d => `${img(d.sp, formFor(d.lv))}<span>${SPECIES[d.sp].names[formFor(d.lv)]}</span><small class="row" style="justify-content:center;gap:5px">${dot(SPECIES[d.sp].el)}${d.type === 'elite' ? 'Elite, double loot' : `Level ${d.lv}`}</small>`;
-  return `<div class="stage"><div id="lead" class="unit" style="left:50%;translate:-50%;width:min(80cqw,100cqh)">${unitImg(S, R.party[R.lead])}</div></div><div class="log">${R.note ? esc(R.note) : atDoor(S, R)}</div>
+  return `<div class="stage"><div id="lead" class="unit" style="left:50%;translate:-50%;width:min(80cqw,100cqh)">${stand(unitImg(S, R.party[R.lead]))}</div></div><div class="log">${R.note ? esc(R.note) : atDoor(S, R)}</div>
   <div class="controls"><div class="doors">${boss ? `<button class="gate one" data-a='{"type":"door","k":0}'>${R.kind === 'final' ? img('sovereign', 0, 'final') : R.story ? pic(storyPic(S, R.story)) : img(e, formFor(R.lv))}<span style="text-align:left">Face the boss<small>${R.kind === 'final' ? 'Dusk Sovereign, three crowns' : R.story ? `${GATES[R.story].boss}, level ${R.lv}` : `${SPECIES[e].names[formFor(R.lv)]}, ${ELEMENTS[SPECIES[e].el].name}, level ${R.lv}`}</small></span></button>` : R.doors.map((d, k) => `<button style="--c:${DOOR[d.type] ? DOOR[d.type][3] : elColor(SPECIES[d.sp].el)}" data-a='{"type":"door","k":${k}}'>${DOOR[d.type] ? `${icon(DOOR[d.type][0])}<span>${DOOR[d.type][1]}</span><small>${DOOR[d.type][2]}</small>` : foe(d)}</button>`).join('')}</div>${bench(S, R.party, R.lead, k => ({ type: 'front', k }))}<small class="mute center">Tap a portrait to choose who fights first.</small></div>`;
 }
 
+const fallen = R => pic(`${R.bind.pic || `${R.bind.sp}-${formFor(R.lv)}`}-fell`);
 function bind(S, R) {
   const b = R.bind, names = SPECIES[b.sp].names, was = formFor(R.lv), fell = b.name ? GATES[R.story].boss : names[was], full = !b.name && S.shadows.length >= cap(S), up = b.up, odds = bindChance(S, false), more = bindChance(S, true), pct = p => `${Math.round(p * 100)}%`;
-  return `<div class="stage"><div id="prize" ${up ? '' : 'class="fell"'}>${up ? img(b.sp, b.form, 'shadow') : b.pic ? pic(b.pic) : img(b.sp, was)}</div></div><div class="log" id="log">${up ? 'It gets up, and looks for a place to stand.' : b.tries === 3 ? b.open ? `${fell} fell off balance, so its shadow is easier to raise.` : `${fell} has fallen. Its shadow is still here.` : 'It stirs, and lies still. Tell it again.'}</div>
+  return `<div class="stage"><div id="prize" class="${up ? 'unit' : 'fell'}">${up ? stand(img(b.sp, b.form, 'shadow')) : fallen(R)}</div></div><div class="log" id="log">${up ? 'It gets up, and looks for a place to stand.' : b.tries === 3 ? b.open ? `${fell} fell off balance, so its shadow is easier to raise.` : `${fell} has fallen. Its shadow is still here.` : 'It stirs, and lies still. Tell it again.'}</div>
   <div class="controls" id="controls"><div class="row spread"><div><h2>${b.name || names[b.form]}</h2>${b.name ? `<small class="mute">${names[b.form]}</small>` : full && !up ? '<small>Your hall is full. If it gets up, somebody has to make room.</small>' : was > b.form ? '<small class="mute">It rises one form weaker. Evolve it back.</small>' : ''}<div class="row" style="gap:8px;margin-top:4px">${elTag(SPECIES[b.sp].el)}<span class="small">Level ${b.lv}</span><span class="stars">${icon('star').repeat(b.mettle)}</span></div></div>${b.name || up ? '' : `<span class="tries" role="img" aria-label="${b.tries} ${b.tries === 1 ? 'try' : 'tries'} left">${[0, 1, 2].map(k => `<i class="${k < b.tries ? 'on' : ''}"></i>`).join('')}</span>`}</div>
   ${up ? `<p>Who makes room? You can hold ${cap(S)} shadows.</p><div class="skills">${S.shadows.filter(sh => !sh.from).sort((x, y) => x.lv - y.lv).map(sh => btn({ ui: 'sheet', type: 'release', id: sh.id }, esc(shadowName(sh)), '', false, `Level ${sh.lv}, +${releaseGain(sh)} essence${S.party.includes(sh.id) ? ', in party' : ''}`)).join('')}</div>` : `${btn({ type: 'bind', boost: false }, `Tell it to get up${odds < 1 ? `, ${pct(odds)}` : ''}`, 'cold', false, odds < 1 ? '' : 'It will.')}${more > odds ? btn({ type: 'bind', boost: true }, `Pour in essence first, ${pct(more)}`, '', S.ess < boostCost(S), `${boostCost(S)} of your ${S.ess} essence`) : ''}`}${btn({ ui: 'sheet', type: 'leave' }, 'Let it go')}</div>`;
 }
@@ -97,7 +105,7 @@ function bind(S, R) {
 function done(S, R) {
   const sh = R.bound && S.shadows.find(s => s.id === R.bound), L = R.loot, won = R.won;
   const head = R.kind === 'final' ? (won ? 'The last crown breaks' : 'Driven back') : sh ? `${esc(shadowName(sh))} is yours` : won ? 'Gate closed' : R.fled ? 'You slip away' : 'The raid failed';
-  return `<div class="stage"><div id="prize">${sh ? img(sh.sp, sh.form, 'shadow') : heroImg(S)}</div></div><div class="log">${R.note ? esc(R.note) : sh ? SPECIES[sh.sp].lore : won ? 'The air is still again.' : 'You keep half of what you found, and everyone recovers.'}</div>
+  return `<div class="stage"><div id="prize" class="unit">${stand(sh ? img(sh.sp, sh.form, 'shadow') : heroImg(S))}</div></div><div class="log">${R.note ? esc(R.note) : sh ? SPECIES[sh.sp].lore : won ? 'The air is still again.' : 'You keep half of what you found, and everyone recovers.'}</div>
   <div class="controls"><h2>${R.kind === 'siege' || R.kind === 'field' ? (won ? 'Victory' : head) : head}</h2><div class="res"><span class="sun">${icon('gold')}+${L.gold}</span><span class="ice">${icon('ess')}+${L.ess}</span><span>${icon('ins')}+${L.ins}</span></div>${R.points ? `<p class="small sun">Nobody else could have closed this one: ${R.points} stat points.</p>` : ''}${R.fresh ? '<p class="small sun">You had never raised this kind before. That is worth a stat point.</p>' : ''}${sh && !S.party.includes(sh.id) ? '<p class="small mute">Your party is full, so it is resting in Shadows.</p>' : ''}${btn({ type: 'finish' }, won && R.kind === 'final' ? 'Step into the light' : 'Back to the map', 'go')}</div>`;
 }
 export const retreatSheet = S => `<header><h2>Leave the raid?</h2></header><p>You keep half the loot so far. ${S.raid.kind !== 'final' ? 'The gate stays open and this raid is spent.' : S.day < LAST_DAY ? 'The gate stays open and this raid is spent. The day ends for raiding.' : 'There is no day left to come back.'}</p><div class="row">${btn({ ui: 'close' }, 'Stay', 'go')}${btn({ type: 'retreat' }, 'Leave', 'gate')}</div>`;
@@ -105,8 +113,19 @@ export const retreatSheet = S => `<header><h2>Leave the raid?</h2></header><p>Yo
 /* ---------- playback ---------- */
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const move = (el, frames, ms, o = {}) => el && !calm() ? el.animate(frames, { duration: ms, easing: 'cubic-bezier(.3, .7, .3, 1)', ...o }) : null;
+// With less motion nothing moves, but whatever was going to stay as it ends is so at once.
+const move = (el, frames, ms, o = {}) => { if (!el) return null; if (calm()) { if (o.fill) Object.assign(el.style, frames.at(-1)); return null; } return el.animate(frames, { duration: ms, easing: 'cubic-bezier(.3, .7, .3, 1)', ...o }); };
 
+// From one screen of a raid to the next the camera moves and nothing jumps: the room, and whoever has just got up, set out from where they were. Call it before the screen changes, and what it returns after.
+export function camera() {
+  const q = s => document.querySelector(s), room = q('.raid > .place'), top = room?.getBoundingClientRect().top, was = q('#prize .over img')?.getBoundingClientRect(), ms = 520;
+  return () => {
+    if (q('.scene')) return; const here = q('.raid > .place'), by = room && here?.src === room.src ? top - here.getBoundingClientRect().top : 0, one = was && q('#prize.unit');
+    if (Math.abs(by) > 1) move(here, [{ translate: `0px ${by}px` }, { translate: '0px 0px' }], ms);
+    if (!one) return; const box = one.getBoundingClientRect(), it = one.querySelector('img').getBoundingClientRect(), k = was.width / it.width, at = { transformOrigin: '0 0' };
+    move(one, [{ ...at, scale: k, translate: `${was.x - box.x + (k - 1) * box.width / 2 - k * (it.x - box.x)}px ${was.y - box.y - k * (it.y - box.y)}px` }, { ...at, scale: 1, translate: '0px 0px' }], ms); // it is centred by its own transform, which comes after these
+  };
+}
 export function flash(color, ms = 420) {
   if (calm()) return;
   const d = document.createElement('div'); d.className = 'flash'; d.style.setProperty('--c', color); document.getElementById('app').append(d);
@@ -125,19 +144,19 @@ export async function play(S, was, ev, wait) {
     const b = ev.find(e => e.t === 'bind'), z = $('prize');
     if (!b || !z) return;
     $('controls')?.classList.add('busy');
-    // The body is dim already, and goes black; if the call works, blue fire lights the same shape from inside.
-    const body = z.firstElementChild;
-    move(body, [{ filter: 'brightness(.5) saturate(.45)' }, { filter: 'brightness(0) saturate(0)' }], 760, { fill: 'forwards', easing: 'ease-in' });
+    // Light wells up under the body and the body goes black. If the call works, its shadow climbs out of the light and stands.
+    const body = z.firstElementChild, lit = { filter: 'none' }, black = { filter: 'brightness(.1) saturate(.3)' }; z.insertAdjacentHTML('afterbegin', '<i class="pool"></i>'); const pool = z.firstElementChild;
+    move(body, [lit, black], 760, { fill: 'forwards', easing: 'ease-in' }); move(pool, [{ transform: 'scale(.1)', opacity: 0 }, { transform: 'none', opacity: 1 }], 860, { fill: 'forwards' });
     $('log').textContent = 'You tell it to get up.'; sound('call');
     await wait(900);
-    if (!b.ok) { sound('slip'); move(z, [{ transform: 'translateX(-50%)' }, { transform: 'translateX(-53%)' }, { transform: 'translateX(-47%)' }, { transform: 'translateX(-50%)' }], 260); $('log').textContent = b.left ? 'It stirs, and lies still.' : 'It is gone.'; if (!b.left) move(body, [{ opacity: 1 }, { opacity: 0 }], 700, { fill: 'forwards' }); await wait(b.left ? 460 : 950); return; }
-    z.insertAdjacentHTML('beforeend', `<div class="over">${img(was.bind.sp, was.bind.form, 'shadow')}</div>`);
-    const risen = z.lastElementChild.firstElementChild; await Promise.race([risen.decode?.().catch(() => {}), wait(1500)]); // a slow picture never holds up the game
+    if (!b.ok) { sound('slip'); move(pool, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.4, .1)', opacity: 0 }], 420, { fill: 'forwards' }); if (b.left) move(body, [black, lit], 420, { fill: 'forwards' }); move(z, [{ transform: 'translateX(-50%)' }, { transform: 'translateX(-53%)' }, { transform: 'translateX(-47%)' }, { transform: 'translateX(-50%)' }], 260); $('log').textContent = b.left ? 'It stirs, and lies still.' : 'It is gone.'; if (!b.left) move(body, [{ opacity: 1 }, { opacity: 0 }], 700, { fill: 'forwards' }); await wait(b.left ? 460 : 950); return; }
+    z.insertAdjacentHTML('beforeend', `<div class="over"><div class="unit">${stand(img(was.bind.sp, was.bind.form, 'shadow'))}</div></div>`);
+    const risen = z.lastElementChild.querySelector('img'); await Promise.race([risen.decode?.().catch(() => {}), wait(1500)]); // a slow picture never holds up the game
     $('log').textContent = 'It gets up.'; sound('rise');
     flash('#2f7dff', 700);
-    move(body, [{ opacity: 1 }, { opacity: 0 }], 500, { fill: 'forwards' });
-    move(risen, [{ filter: 'brightness(7)', opacity: 0, transform: 'translateY(7%) scale(.94)' }, { filter: 'brightness(3.2)', opacity: 1, transform: 'translateY(-2%) scale(1.05)', offset: 0.35 }, { filter: 'brightness(1)', opacity: 1, transform: 'none' }], 1100, { easing: 'ease-out' });
-    await wait(1500);
+    move(body, [{ opacity: 1 }, { opacity: 0 }], 700, { delay: 500, fill: 'forwards' }); move(pool, [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.3)', opacity: 0 }], 1500, { fill: 'forwards' });
+    move(risen, [{ filter: 'brightness(6)', transform: 'translateY(92%)' }, { filter: 'brightness(2.6)', transform: 'translateY(14%)', offset: 0.55 }, { filter: 'brightness(1)', transform: 'none' }], 1300, { easing: 'cubic-bezier(.2, .6, .3, 1)' });
+    await wait(1650);
     return;
   }
   if (was.phase !== 'battle') return;
@@ -146,7 +165,7 @@ export async function play(S, was, ev, wait) {
   const paint = e => {
     if (e.lead == null) return;
     const u = B.party[e.lead];
-    if (e.lead !== B.lead) { B.lead = e.lead; const l = $('lead'); if (l) { l.innerHTML = unitImg(S, u); l.style.visibility = ''; } const y = $('you'); if (y) y.style.visibility = u.ref === 'hunter' ? 'hidden' : ''; }
+    if (e.lead !== B.lead) { B.lead = e.lead; const l = $('lead'); if (l) { l.innerHTML = stand(unitImg(S, u)); l.style.visibility = ''; } const y = $('you'); if (y) y.style.visibility = u.ref === 'hunter' ? 'hidden' : ''; }
     u.hp = e.php; u.st.shield = e.pshield; B.enemy.hp = e.ehp; B.enemy.st.shield = e.eshield; if (e.pip != null) { B.enemy.pip = e.pip; B.enemy.st.open = e.open; B.enemy.st.stun = e.stun; }
     if ($('foeplate')) { $('foeplate').innerHTML = plate(B.enemy, true, u); $('leadplate').innerHTML = plate(u); }
   };
@@ -189,12 +208,12 @@ export async function play(S, was, ev, wait) {
       move(document.querySelector('.stage'), [{ transform: 'none' }, { transform: 'translate(-9px, 6px)' }, { transform: 'translate(8px, -5px)' }, { transform: 'translate(-4px, 3px)' }, { transform: 'none' }], 380);
       move($('foe'), [{ transform: 'none', filter: 'brightness(3)' }, { transform: 'rotate(7deg) translateY(4%)', filter: 'brightness(1.4)', offset: 0.35 }, { transform: 'none', filter: 'none' }], 760); await wait(900);
     } else if (e.t === 'toll') { log(e.still ? 'You raise a hand, and the toll stops at you.' : 'It tolls. All of you feel it.'); sound(e.still ? 'guard' : 'bell'); if (!e.still) { flash('#9ab6ff', 700); move(document.querySelector('.stage'), [{ transform: 'none' }, { transform: 'scale(1.02)' }, { transform: 'none' }], 700); } await wait(e.still ? 420 : 560); }
-    else if (e.t === 'turn') { B.enemy = e.enemy; const f = $('foe'); if (f) { f.innerHTML = foeImg(e.enemy); $('foeplate').innerHTML = plate(e.enemy, true, B.party[B.lead]); move(f, [{ filter: 'brightness(5)', transform: 'scaleX(.2)' }, { filter: 'none', transform: 'none' }], 520); } log(`${e.enemy.name} is ${ELEMENTS[e.enemy.el].name} now.`); sound('rise'); flash(elColor(e.enemy.el), 480); await wait(760); }
+    else if (e.t === 'turn') { B.enemy = e.enemy; const f = $('foe'); if (f) { f.innerHTML = stand(foeImg(e.enemy)); $('foeplate').innerHTML = plate(e.enemy, true, B.party[B.lead]); move(f, [{ filter: 'brightness(5)', transform: 'scaleX(.2)' }, { filter: 'none', transform: 'none' }], 520); } log(`${e.enemy.name} is ${ELEMENTS[e.enemy.el].name} now.`); sound('rise'); flash(elColor(e.enemy.el), 480); await wait(760); }
     else if (e.t === 'enter') { paint(e); log(B.party[B.lead].ref === 'hunter' ? 'You step in' : `${B.party[B.lead].name} steps in`); move($('lead'), [{ transform: 'translateX(-60%)' }, { transform: 'none' }], 240); await wait(320); }
     else if (e.t === 'down') {
       const el = $(e.side === 'e' ? 'foe' : 'lead');
       log(e.name === 'You' ? 'You fall' : `${e.name} falls`); sound('fall');
       move(el, [{ filter: 'brightness(1)', transform: 'none', opacity: 1 }, { filter: 'brightness(.05)', transform: 'none', opacity: 1, offset: 0.5 }, { filter: 'brightness(0)', transform: 'translateY(9%) scale(.96)', opacity: 0 }], 620, { fill: 'forwards' }); await wait(700);
-    } else if (e.t === 'next') { B.enemy = e.enemy; const f = $('foe'); if (f) { f.getAnimations().forEach(a => a.cancel()); f.innerHTML = foeImg(e.enemy); f.className = `unit ${e.enemy.crown ? 'crown' : e.enemy.kind !== 'fight' ? 'big' : ''}`; $('foeplate').innerHTML = plate(e.enemy, true, B.party[B.lead]); move(f, [{ opacity: 0, filter: 'brightness(0)' }, { opacity: 1, filter: 'brightness(1)' }], 520); if (e.enemy.crown) { flash(elColor(e.enemy.el), 600); sound('gate'); } } log(e.enemy.crown ? 'A crown breaks. It stands up again, changed.' : S.raid?.twist === 'twins' ? 'Its twin steps over the body.' : `${e.enemy.name} appears`); await wait(800); }
+    } else if (e.t === 'next') { B.enemy = e.enemy; const f = $('foe'); if (f) { f.getAnimations().forEach(a => a.cancel()); f.innerHTML = stand(foeImg(e.enemy)); f.className = `unit ${e.enemy.crown ? 'crown' : e.enemy.kind !== 'fight' ? 'big' : ''}`; $('foeplate').innerHTML = plate(e.enemy, true, B.party[B.lead]); move(f, [{ opacity: 0, filter: 'brightness(0)' }, { opacity: 1, filter: 'brightness(1)' }], 520); if (e.enemy.crown) { flash(elColor(e.enemy.el), 600); sound('gate'); } } log(e.enemy.crown ? 'A crown breaks. It stands up again, changed.' : S.raid?.twist === 'twins' ? 'Its twin steps over the body.' : `${e.enemy.name} appears`); await wait(800); }
   }
 }

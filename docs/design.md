@@ -35,6 +35,8 @@ About being left behind, and about names. Seven chapters, told in short scenes: 
 - **Seven decisions.** Each button says what it costs or pays now. Every one of them comes back later: in who stands with you at the
   Last Gate, in what people say, and in which of the endings are open to you. Three ways to end it, and one more if the days run out.
   Whoever is sent home by the Last Gate is known there the next time, and a finished campaign can be read back from its last screen.
+- **The ending shows what it says.** Once the last crown is off there is no king in armour any more, only a small shadow on a chair.
+  After that the chair is empty, or broken with the shadow on the step, or you are the one sitting on it.
 - **Your shadow talks.** On most mornings without a scene it says one line, and mostly about something you did.
 - **Staggering:** hits with the right element, or a guard against the heavy blow, wear down a big foe's balance until it loses its move.
 - **Shadows with names** and a record of what they have done. A name holds: when something calls your shadows by night, the ones
@@ -57,6 +59,10 @@ About being left behind, and about names. Seven chapters, told in short scenes: 
 
 ## My calls
 - Element wheel, each beats the next: Flame > Thorn > Stone > Storm > Tide > Flame.
+- What you beat lies where it fell. Light wells up under it when you call, and its shadow climbs out of the light.
+- Everybody stands on the floor of the room they are in, on every phone: `js/feet.js` knows where each picture has its feet, and the
+  backdrop is hung so that its floor begins where the stage's does. For a body the camera looks down a little further, and from one
+  screen of a raid to the next it moves instead of cutting.
 - Enemies show their next move, so guarding and swapping are real decisions.
 - Losing a raid costs the day's raid and half the loot, never progress. Only the finale can end a campaign.
 - The word on a gate (Easy, Even fight, Hard, Deadly) follows win rates measured over thousands of simulated raids.

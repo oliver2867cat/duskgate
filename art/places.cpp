@@ -106,7 +106,7 @@ int main(int n, char** v) {
   std::string out = v[1]; int W = atoi(v[2]), H = atoi(v[3]), aa = atoi(v[4]);
   for (int i = 5; i < n; i++) {
     std::string k = v[i]; Place P; ready(P, k);
-    using F = void (*)(Sculpt&, Look&, Cam&); static const std::pair<const char*, F> rooms[] = {{"hall", hall}, {"crypt", crypt}, {"lane", lane}, {"registry", registry}, {"throne", throne}, {"dawn", dawn}, {"chapel", chapel}, {"stage", stage}, {"vault", vault}, {"door", door}}; F room = nullptr; for (auto& r : rooms) if (k == r.first) room = r.second;
+    using F = void (*)(Sculpt&, Look&, Cam&); static const std::pair<const char*, F> rooms[] = {{"hall", hall}, {"crypt", crypt}, {"lane", lane}, {"registry", registry}, {"throne", throne}, {"chair", chair}, {"vacant", vacant}, {"broken", broken}, {"seated", seated}, {"dawn", dawn}, {"chapel", chapel}, {"stage", stage}, {"vault", vault}, {"door", door}}; F room = nullptr; for (auto& r : rooms) if (k == r.first) room = r.second;
     if (room) room(P.S, P.L, P.C); else if (k == "flame") flame(P.S, P.L); else if (k == "thorn") thorn(P.S, P.L); else if (k == "stone") stone(P.S, P.L); else if (k == "storm") storm(P.S, P.L); else if (k == "tide") tide(P.S, P.L); else lastGate(P.S, P.L, k == "title");
     P.S.prepare(210); Image I = render(P.S, P.L, P.C, W, H, aa, 1, 9); auto px = finish(I, P.L, true); writeRaw(out + "/" + k + ".raw", px, W, H); printf("%s %d shapes\n", k.c_str(), int(P.S.prims.size())); fflush(stdout);
   }

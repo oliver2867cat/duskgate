@@ -5,9 +5,10 @@
 // asks (that one has no name yet), named (shadows with a name, the oldest first), held (the same without sh), shadows (how many),
 // party, lead (the one in front), letter (your rank), guilds (how many are left), dread, late (this campaign began before the story
 // did), done(id), list(names).
-// A line is plain text, or [who, text]. false leaves a line out. Steps between lines: { place } moves the scene and clears the
-// stage, { ask } wants a name, { pick } wants a decision, { give } hands something over, { note } remembers something. Whatever
-// comes after a decision may depend on it. Nothing before it may.
+// A line is plain text, or [who, text]. false leaves a line out. { place, line } shows the same room differently from that line on.
+// Steps between lines: { place } moves the scene and clears the stage, { ask } wants a name, { pick } wants a decision, { give }
+// hands something over, { note } remembers something. Whatever comes after a decision may depend on it. Nothing before it may.
+// Campaigns are saved by the number of the step, so a step put in or taken out moves everybody who stopped behind it.
 //
 // The one rule everything hangs on, told a step at a time: a gate with somebody inside stays shut. It wears them out, and when they
 // cannot bear it any more it opens. With nobody left in it, it is gone.
@@ -24,6 +25,9 @@ export const WHO = {
   tamsin: { name: d => d.tamsin !== 'told' ? 'The quiet smith' : d.named ? 'Tamsin Tarry' : 'Tamsin', pic: 'tamsin', role: (d, done) => d.end && (d.tamsin === 'told' || d.end === 'home') ? { home: d.tamsin === 'told' ? 'She has put the kettle on.' : 'Somebody is asking after a smith who draws kettles.', break: 'Her father comes indoors these days.', seat: 'She found him, and so did his shadow.' }[d.end] : d.tamsin === 'kept' ? 'She is still asking after a man who whistles.' : d.tamsin !== 'told' ? 'One night, one piece, then she moves on.' : done('understudy-shut') ? 'She found him. She still has the kettle.' : 'She has gone to look under arches.' },
   king: { name: 'The one in the chair', pic: 'king', role: d => ({ home: 'It went home.', seat: 'You let it get up.', break: 'Nobody has to sit any more.' })[d.end] || 'Somebody has to sit.' },
 };
+
+// Rooms with somebody in the picture already, who does not stand there a second time.
+export const INSIDE = { chair: 'king', broken: 'king', seated: 'king' };
 
 export const CHAPTERS = ['Left inside', 'Six heads', 'A candle with your name', 'The man with no shadow', 'Clean hands', 'What walked out with you', 'The Last Gate'];
 
@@ -573,7 +577,7 @@ export const SCENES = [
   { id: 'ebbe', ch: 6, at: 'crown', place: 'throne', who: 'king',
     lines: c => [`${c.done('bell-opens') ? `Ebbe's crown breaks` : 'Another crown breaks'}. A long way up, a bell rings for supper. Two short and one long.`, c.shadows > 0 && `Every shadow you ever raised looks up.`,
       c.d.ledger === 'read' && c.done('tally-shut') && `Behind you a woman says her own name, out loud. Then the man next to her says his. All two hundred and twelve of them do it, and the dark moves back a little for each.`] },
-  { id: 'end', ch: 6, at: 'end', place: 'throne', who: 'king',
+  { id: 'end', ch: 6, at: 'end', place: 'chair', who: 'king',
     gist: c => ({ home: `You said his name, and he came back for it.`, break: `You broke the chair.`, seat: `You sat down.` })[c.d.end],
     lines: c => [
       `The last crown rolls a long way. With nothing on its head it's only a man's shadow on a chair, and very tired.`,
@@ -588,7 +592,7 @@ export const SCENES = [
           `Behind you, in the dark, somebody starts to whistle. Four notes, and then the rest of the tune.`,
           `An old man comes into the light, squinting. It has been nineteen years.`,
           ['man', `There you are. I'm sorry I was so long.`],
-          `It gets up off the chair and goes to him, the way a shadow does.`,
+          { place: 'vacant', line: `It gets up off the chair and goes to him, the way a shadow does.` },
           hasHask(c) ? `Hask counts everybody through the door, out loud. Only then does she let go of it. A gate with nobody left in it goes out by itself.` : `You count everybody through the door, out loud. Then you let go of it. A gate with nobody left in it goes out by itself.`,
           c.done('candles') && { place: 'crypt' },
           c.done('candles') && `Maud puts out ${c.done('bell-opens') ? `Ebbe's candle, and Corrie's, and yours` : 'your candle'}. Then she comes upstairs, because it's getting light.`,
@@ -600,8 +604,8 @@ export const SCENES = [
           c.shade && c.shadows > 0 && `Along the wall, where it's still dark, ${c.named.length ? `${c.list(some(c.named, 3))} ${c.named.length > 1 ? 'are' : 'is'}` : 'the others are'} trying to copy it.`,
         ],
         break: [
-          `It takes one blow. It's only a chair.`,
-          ['king', `Oh.`],
+          { place: 'broken', line: `It takes one blow. It's only a chair.` },
+          ['king', `Oh.`, 'The one on the step'],
           `The dusk drains away${c.shadows > 0 ? ', and your shadows go with it, one at a time. Each of them looks back.' : '. It takes all night, and nobody says anything.'}`,
           c.shadows > 0 && (c.named.length ? `${c.list(some(c.named, 5))} ${c.named.length > 1 ? 'wait' : 'waits'} until the sun is all the way up.` : `You never gave them names. You think of some now.`),
           c.shade ? ['shade', `Don't turn round. It was only me.`] : c.d.shade === 'free' && `You never do hear whether yours found anywhere nice.`,
@@ -611,10 +615,10 @@ export const SCENES = [
           c.done('bell-shut') && `${has(c, 'Vesper') ? 'Maud rings the bell for supper herself now.' : 'Maud still rings the bell for supper.'}${c.shadows > 0 ? ' You still leave room along the wall.' : ''}`,
         ],
         seat: [
-          `It fits.${c.done('paper') ? ' The porter will do.' : ''}`,
+          { place: 'seated', line: `It fits.${c.done('paper') ? ' The porter will do.' : ''}` },
           `Far above, every gate in the world shuts its mouth at once. Every shadow in it turns to face you, and kneels.`,
           `What was sitting there gets up, stiffly. It takes a while to remember how to walk. At the edge of the light it looks back.`,
-          ['king', `Somebody will come. That's what I used to tell myself.`],
+          ['king', `Somebody will come. That's what I used to tell myself.`, 'The one who got up'],
           hasHask(c) && `A long way off, at the door, Hask counts everybody out. She is one short. She doesn't let go, and it shuts anyway.`,
           c.d.tamsin === 'told' ? `On the step at Duskhall an old man looks down. Something by his feet looks up.` : c.done('arch') && `Under the arch an old man looks down. Something by his feet looks up.`,
           c.shade ? ['shade', `I'm staying. Don't argue. Somebody has to tell you when it's raining.`] : `There is nobody to tell you whether it's still raining.`,
@@ -629,7 +633,7 @@ export const SCENES = [
 export const ENDINGS = {
   home: { name: 'Called in to supper', set: 'dawn', text: `You said his name, and he came back for it. The Last Gate is gone, and nobody is sitting behind it.` },
   break: { name: 'The gate is closed', set: 'dawn', text: `There is no chair, there are no gates, and at noon you have a shadow like anybody else's.` },
-  seat: { name: 'Somebody sat down', set: 'throne', text: `Every gate is shut because you say so. The dark is full of people you know.` },
+  seat: { name: 'Somebody sat down', set: 'seated', text: `Every gate is shut because you say so. The dark is full of people you know.` },
   lost: { name: 'It got up', set: 'final', text: `The gate stood open for ten days, and nobody sat down. There used to be a town here.`,
     beaten: { text: `You went in, and it sent you home. Ten days was all it had left. There used to be a town here.` } },
 };

@@ -3,6 +3,7 @@ import { serve, chromium } from './shot.mjs';
 import { newGame as born, act } from '../js/game.js';
 import { xpNeed } from '../js/battle.js';
 import { SCENES, GATES } from '../js/script.js';
+import { view } from '../js/story.js';
 import { newGame, staged, gateOf, read } from './stage.mjs';
 
 const port = 4640, server = await serve(port), url = `http://localhost:${port}/`, browser = await chromium.launch(), faults = []; let passed = 0;
@@ -73,6 +74,12 @@ await Promise.all([async () => { /* ---------- having it read to you ---------- 
   ok('the app remembers the region', (await p.get('duskgate.ui')).sel === i); await p.ctx.close();
   const q = await phone(on(staged(newGame(8), 'warden-opens', 6))); await q.page.tap('text=/^Skip$/'); await q.rest(500); const place = await q.page.evaluate(async i => { const m = await import('./js/map.js'), c = document.querySelector('.mapbox canvas').getBoundingClientRect(), k = Math.min(c.width / m.MAP_W, c.height / m.MAP_H), [x, y] = m.centre(i); return [c.left + (c.width - m.MAP_W * k) / 2 + x * k, c.top + (c.height - m.MAP_H * k) / 2 + y * k]; }, gateOf(await q.S(), 'warden').i);
   await q.tap(place); await q.rest(120); await q.tap(await q.at('.panel .foot button.gate')); await q.rest(150); ok('and somebody quick is in it with two taps', !!(await q.S()).raid, await q.text()); await q.ctx.close();
+}, async () => { /* ---------- the same room, seen anew ---------- */
+  const S = staged(newGame(2), 'end', 52, { named: true, hask: 'kept', shade: 'kept' }); while (view(S).who !== 'man') act(S, view(S).pick ? { type: 'choose', k: 0 } : { type: 'next' });
+  const p = await phone(on(S), { slow: true }), rooms = () => p.page.evaluate(() => [...document.querySelectorAll('.scene > .place')].map(i => i.getAttribute('src').replace(/.*place-|\.webp/g, '')).join(' under ')), him = () => p.page.evaluate(() => document.querySelector('.actor[data-who="man"]')?.mark); await p.page.evaluate(() => { document.querySelector('.actor[data-who="man"]').mark = 'the same'; }); await p.rest(500);
+  await p.tap(FACE); await p.rest(120); ok('it leaves the chair while you look: the room does not go dark first', await rooms() === 'chair under vacant' && await him() === 'the same', `${await rooms()}, ${await him()}`); await p.rest(400);
+  await p.tap(FACE); await p.rest(120); ok('one picture is enough again on the next line', await rooms() === 'vacant' && await him() === 'the same', `${await rooms()}, ${await him()}`); await p.rest(1200);
+  await p.tap(FACE); await p.rest(120); ok('and somewhere else is somewhere else', !/vacant|chair/.test(await rooms()) && !await him(), `${await rooms()}, ${await him()}`); await p.ctx.close();
 }, async () => { /* ---------- endings ---------- */
   const S = born(9, 'story'); Object.assign(S, { day: 52, over: 'won' }); Object.assign(S.story, { at: null, done: SCENES.map(s => s.id), did: { end: 'break', shade: 'kept', named: true } }); let p = await phone(on(S)); const seen = await p.text(); ok('an ending is told and counted', /1 of 4/.test(seen), seen); await p.page.tap('text=New campaign'); await p.page.tap('.sheet button:has-text("Story")'); await p.rest(300);
   ok('it is remembered when a new campaign begins', JSON.stringify(await p.get('duskgate.endings')) === '["break"]'); const T = structuredClone(S); T.story.did.end = 'home'; await p.page.evaluate(s => localStorage.setItem('duskgate.save', s), JSON.stringify(T)); await p.page.reload(); await p.rest(200); const both = await p.text(); ok('and the next one adds to it', /2 of 4/.test(both), both);

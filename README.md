@@ -30,7 +30,7 @@ Plain JavaScript with no libraries and no build step. Any web server can host th
   `act(state, action)` changes one plain object and returns what happened, or an error that leaves the state alone.
   The random seed is part of that object, so saving is `JSON.stringify` and a reload carries on exactly.
 - `js/script.js` is everything anybody says, `js/story.js` when they say it and what your answers change.
-- `js/ui.js`, `raidui.js`, `sceneui.js`, `map.js`, `icons.js`, `atlas.js`, `sound.js`, `main.js`: the screens, playback, sounds and saving.
+- `js/ui.js`, `raidui.js`, `sceneui.js`, `map.js`, `icons.js`, `atlas.js`, `feet.js`, `sound.js`, `main.js`: the screens, playback, sounds and saving.
 - `sw.js`: keeps every file on the phone. `npm run pack` writes it, so run that after changing any file.
 - `splash/`: what each iPhone shows while the game starts, drawn by `node tools/splash.mjs`.
 - `art/`: the pictures are ray traced by this C++ code. `python3 art/make.py` draws them again. It needs g++, numpy and Pillow.

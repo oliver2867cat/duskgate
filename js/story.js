@@ -1,5 +1,5 @@
 // The story: which scene comes up, how far it has been read, and what your decisions leave behind. The words are in script.js.
-import { SCENES, WHO, GATES, CHAPTERS, WHISPERS } from './script.js';
+import { SCENES, WHO, INSIDE, GATES, CHAPTERS, WHISPERS } from './script.js';
 import { FINAL_DAY, RANKS, rankOf } from './data.js';
 import { describe, apply } from './events.js';
 import { gateLevel, touches, owned } from './world.js';
@@ -78,17 +78,17 @@ export function context(S, s = {}) {
 /* ---------- reading ---------- */
 
 const steps = S => { const s = sceneOf(S.story.at.id); return s.lines(context(S, s)).filter(Boolean); };
-const said = x => typeof x === 'string' ? [null, x] : Array.isArray(x) ? x : null, asks = x => !!(x?.pick || x?.ask);
+const said = x => typeof x === 'string' ? [null, x] : Array.isArray(x) ? x : x?.line ? said(x.line) : null, asks = x => !!(x?.pick || x?.ask);
 export const spoken = S => S.story.at ? steps(S).slice(0, S.story.at.n + 1).map(said).filter(Boolean) : [];
 
 // What is on screen: the line, who says it, who stands there, and what is being asked. A line right before a decision shares its screen.
-// Whoever spoke stays until the scene moves somewhere else. shade: your shadow has spoken here. chapter: its name, on the first line of it you hear.
+// Whoever spoke stays until the scene moves somewhere else. A line can call its speaker something of its own. still: it is the room it was, looking different. shade: your shadow has spoken here. chapter: its name, on the first line of it you hear.
 export function view(S) {
   const y = S.story; if (!y.at) return null;
-  const s = sceneOf(y.at.id), all = steps(S), now = all[y.at.n], past = all.slice(0, y.at.n + 1), lines = past.map(said).filter(Boolean), [who, text] = lines[lines.length - 1];
-  const moved = past.findLastIndex(x => x.place), here = past.slice(moved + 1).map(said).filter(Boolean).map(([w]) => w).reverse();
-  const by = here.find(w => w && w !== 'shade') || (moved < 0 && s.who !== 'shade' && s.who) || null;
-  const v = { id: s.id, ch: s.ch, chapter: lines.length === 1 && !y.done.some(id => sceneOf(id).ch === s.ch) ? CHAPTERS[s.ch] : null, shade: here.includes('shade'), place: [...past].reverse().find(x => x.place)?.place || s.place || null, who, text, by };
+  const s = sceneOf(y.at.id), all = steps(S), now = all[y.at.n], past = all.slice(0, y.at.n + 1), lines = past.map(said).filter(Boolean), [who, text, as] = lines[lines.length - 1];
+  const moved = past.findLastIndex(x => x.place && !x.line), here = past.slice(moved + 1).map(said).filter(Boolean).map(([w]) => w).reverse();
+  const shown = past.findLast(x => x.place), place = shown?.place || s.place || null, stands = w => w && w !== 'shade' && w !== INSIDE[place], by = here.find(stands) || (moved < 0 && stands(s.who) && s.who) || null;
+  const v = { id: s.id, ch: s.ch, chapter: lines.length === 1 && !y.done.some(id => sceneOf(id).ch === s.ch) ? CHAPTERS[s.ch] : null, shade: here.includes('shade'), place, still: !!shown?.line, who, name: who && (as || nameOf(S, who)), voice: who && INSIDE[place] === who ? 'man' : who, text, by };
   if (now.pick) Object.assign(v, { key: now.pick, pick: now.of.map(o => ({ is: o.is, label: o.label, off: !!o.needs && !y.did[o.needs], note: noteOf(S, o) })) });
   if (now.ask) Object.assign(v, { key: now.ask, ask: { text: now.text, yes: now.yes, no: now.no } });
   return v;

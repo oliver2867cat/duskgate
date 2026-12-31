@@ -4,7 +4,7 @@
 #include "core.h"
 
 // With low and high set, the picture runs from one height to the other (a bust) and `mid` is the depth it turns about.
-struct Shot { float yaw = 40, pitch = -3, dist = 6.5f, fill = 1, margin = .07f, foot = .07f, dx = 0, low = 0, high = 0, mid = 0; int ignoreFrom = 1 << 20; V key{1.5f, 1.45f, 1.5f}, rimA{3, 3, 3}, rimB{.8f, 1.1f, 2}; float smoke = 1, aura = 0; };
+struct Shot { float yaw = 40, pitch = -3, dist = 6.5f, fill = 1, margin = .07f, foot = .07f, dx = 0, low = 0, high = 0, mid = 0; int ignoreFrom = 1 << 20; bool fell = false; V over{0, 0, -1}, head{1, 0, 0}; float turn = 24, down = 27, thick = .1f; V key{1.5f, 1.45f, 1.5f}, rimA{3, 3, 3}, rimB{.8f, 1.1f, 2}; float smoke = 1, aura = 0; };
 
 const float PI = 3.14159265f;
 const V HOT = rgb(0xffb040), EMBER = rgb(0xff4a10), LEAF = rgb(0x9dff4a), SAP = rgb(0x2fae2a), AMBER = rgb(0xffb45a), EARTH = rgb(0xc8641e), SPARK = rgb(0xfff0a0), VOLT = rgb(0xffc42a), GLIM = rgb(0xa8f4ff), DEEP = rgb(0x1787e0), ICE = rgb(0x9fdcff), VIOLET = rgb(0x6a4bff);
@@ -12,13 +12,13 @@ const V RIM_FLAME{4.3f, 1.4f, .36f}, RIM_THORN{1.0f, 2.9f, .6f}, RIM_STONE{3.0f,
 
 // Looks: "wild" is a living thing in the light of its gate, "shadow" one of yours, "pale" one the gates have kept too long.
 inline Look lights(const Cam& C, const Shot& sh, const std::string& look = "wild") {
-  Look L; V o = norm(C.eye - C.at), r = norm(cross(-o, {0, 1, 0})), u = cross(r, -o);
+  Look L; L.up = C.up; V o = norm(C.eye - C.at), r = norm(cross(-o, C.up)), u = cross(r, -o);
   auto at = [&](float a, float b, float c) { return norm(r * a + u * b + o * c); };
   if (look == "shadow") {
     L.shadow = true; L.smoke = sh.smoke;
     L.lamps = {{at(-.55f, .9f, .5f), V{.55f, .75f, 1.5f} * 1.7f, .3f}, {at(.95f, .35f, -.6f), V{.18f, .5f, 2.f} * 7.f, .16f}, {at(-.9f, .15f, -.75f), V{.55f, .22f, 1.9f} * 6.f, .16f}};
     L.skyTop = {.02f, .04f, .11f}; L.skyLow = {.004f, .006f, .02f}; L.exposure = 1.1f;
-  } else if (look == "pale") {
+  } else if (look.rfind("pale", 0) == 0) {
     L.lamps = {{at(-.5f, .95f, .6f), V{1.5f, 1.55f, 1.75f} * 1.5f, .26f}, {at(.95f, .3f, -.62f), V{4.2f, .34f, .26f} * 2.1f, .14f}, {at(-.9f, .3f, -.75f), V{1.5f, 1.8f, 2.6f} * 1.9f, .14f}};
     L.skyTop = {.07f, .075f, .09f}; L.skyLow = {.02f, .012f, .013f}; L.exposure = 1.05f; L.smoke = sh.aura;
   } else {
@@ -92,15 +92,20 @@ inline Cam frame(const Sculpt& S, const Shot& sh, float wide = 1) {
   const float D = 3.14159f / 180; Cam C;
   const bool bust = sh.high > sh.low; C.at = bust ? V{sh.mid, (sh.low + sh.high) * .5f, 0} : V{(S.lo.x + S.hi.x) * .5f, (S.lo.y + S.hi.y) * .5f, 0};
   V out{std::cos(sh.pitch * D) * std::sin(sh.yaw * D), std::sin(sh.pitch * D), -std::cos(sh.pitch * D) * std::cos(sh.yaw * D)};
+  // Fallen: `over` is the side of it that is on top now, `head` the way its head lies, and you look down at it.
+  if (sh.fell) { V front = norm(cross(sh.over, sh.head)); C.up = sh.over; out = (front * std::cos(sh.turn * D) + sh.head * std::sin(sh.turn * D)) * std::cos(sh.down * D) + sh.over * std::sin(sh.down * D); }
   C.eye = C.at + out * sh.dist;
   if (bust) { C.fov = 2 * std::atan((sh.high - sh.low) * .5f / sh.dist) / D; C.cx = sh.dx; return C; }
-  V f = norm(C.at - C.eye), r = norm(cross(f, {0, 1, 0})), u = cross(r, f);
+  V f = norm(C.at - C.eye), r = norm(cross(f, C.up)), u = cross(r, f);
   float x0 = 9, x1 = -9, y0 = 9, y1 = -9;
   auto see = [&](V p, float rad) { V d = p - C.eye; float w = dot(d, f), X = dot(d, r) / w, Y = dot(d, u) / w, q = rad / w; x0 = std::min(x0, X - q); x1 = std::max(x1, X + q); y0 = std::min(y0, Y - q); y1 = std::max(y1, Y + q); };
+  if (sh.fell) { // it rests on whatever is thick; what is thinner and sticks out lower has gone into the ground
+    C.floor = 9; for (auto& q : S.prims) if (!q.cut) { if (q.k == CONE && std::max(q.r1, q.r2) > sh.thick) C.floor = std::min({C.floor, dot(q.a, C.up) - q.r1 * .9f, dot(q.b, C.up) - q.r2 * .9f}); if (q.k == ELL || q.k == BOX) if (float most = std::max({q.b.x, q.b.y, q.b.z}); most > sh.thick * 1.5f) C.floor = std::min(C.floor, dot(q.a, C.up) - .9f * std::sqrt(dot2({q.b.x * dot(norm(q.X), C.up), q.b.y * dot(norm(q.Y), C.up), q.b.z * dot(norm(q.Z), C.up)}))); }
+  }
   for (auto& q : S.prims) {
     if (q.cut || q.group >= sh.ignoreFrom) continue;
     if (q.k == CONE) { see(q.a, q.r1); see(q.b, q.r2); } else if (q.k == ELL) see(q.a, std::min({len(q.X * q.b.x), len(q.Y * q.b.y), len(q.Z * q.b.z)}));
-    else if (q.k == TRI) { see(q.a, 0); see(q.b, 0); see(q.c, 0); } else if (q.k == ROBE) { see(q.a, q.r1); see(q.a - V{0, q.p1, 0}, q.r2 * .8f); } else if (q.k == RING) see(q.a, q.p1); else see(q.a, len(q.b) * .8f);
+    else if (q.k == TRI) { see(q.a, 0); see(q.b, 0); see(q.c, 0); } else if (q.k == ROBE) { see(q.a, q.r1); see(q.a - V{0, q.p1, 0}, q.r2 * (sh.fell ? 1.12f : .8f)); } else if (q.k == RING) see(q.a, q.p1); else see(q.a, len(q.b) * .8f);
   }
   float half = std::max((x1 - x0) * .5f / wide, (y1 - y0) * .5f) / sh.fill, z = (1 - sh.margin) / half;
   C.fov = 2 * std::atan(1 / z) / D; C.cx = (x0 + x1) * .5f * z + sh.dx; C.cy = y0 * z + (1 - sh.foot);

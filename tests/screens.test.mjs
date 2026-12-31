@@ -6,8 +6,11 @@ import { act } from '../js/game.js';
 import { SCENES, GATES, WHO, CHAPTERS, ENDINGS } from '../js/script.js';
 import { EVENTS } from '../js/events.js';
 import * as Y from '../js/story.js';
-import { beginRaid, storyFoe } from '../js/raid.js';
-import { SKILLS, TWISTS, rankOf } from '../js/data.js';
+import { beginRaid, storyFoe, storyPic } from '../js/raid.js';
+import { formFor } from '../js/world.js';
+import { FEET } from '../js/feet.js';
+import { SKILLS, TWISTS, SPECIES, rankOf } from '../js/data.js';
+import { TURNS } from '../js/battle.js';
 import { newGame, staged, read, sweep, gateOf } from './stage.mjs';
 import { U, R, C, words, buttons, pictures } from './see.mjs';
 
@@ -23,7 +26,7 @@ test('every line is on screen with who says it, and a tap anywhere goes on', () 
     const S = staged(newGame(1), s.id, s.day || 40, { ...d, you: n % 2 ? 'Wren' : undefined, called: d.shade === 'kept' ? 'Noon' : undefined, named: d.tamsin === 'told' }); let taps = 0;
     while (S.story.at?.id === s.id && taps++ < 60) {
       const v = Y.view(S), html = look(C.sceneView(S)), seen = words(html), b = buttons(html), last = Y.spoken(S).at(-1);
-      assert.ok(seen.includes(last[1]), `${s.id}: ${seen}`); assert.ok(html.includes(`<span class="sr">${U.esc(last[1])}</span>`), 'read aloud as one line and not word by word'); if (v.who) assert.ok(seen.includes(Y.nameOf(S, v.who)), `${s.id}: who says "${v.text}"?`); assert.equal(pictures(html).filter(p => p.startsWith('img/place-')).length, 1, `${s.id} is somewhere`);
+      assert.ok(seen.includes(last[1]), `${s.id}: ${seen}`); assert.ok(html.includes(`<span class="sr">${U.esc(last[1])}</span>`), 'read aloud as one line and not word by word'); if (v.who) assert.ok(v.name && seen.includes(v.name), `${s.id}: who says "${v.text}"?`); assert.equal(pictures(html).filter(p => p.startsWith('img/place-')).length, 1, `${s.id} is somewhere`);
       if (v.pick) {
         assert.equal(root(html), null, 'a stray tap decides nothing'); const c = b.filter(x => x.a?.type === 'choose'); assert.equal(c.length, v.pick.length);
         c.forEach((x, k) => { assert.deepEqual(x.a, { type: 'choose', k }); assert.equal(x.off, v.pick[k].off); assert.ok(x.says.includes(v.pick[k].label) && x.says.includes(v.pick[k].note), x.says); });
@@ -38,9 +41,44 @@ test('every line is on screen with who says it, and a tap anywhere goes on', () 
 
 test('people stand where they speak, and are gone when the scene moves on', () => {
   const S = staged(newGame(2), 'end', 50, { named: true }); const at = () => pictures(C.sceneView(S)).filter(p => /who-/.test(p));
-  while (!Y.view(S).pick) ok(S, { type: 'next' }); assert.deepEqual(at(), ['img/who-king.webp']); ok(S, { type: 'choose', k: 1 }); while (S.story.at && Y.view(S).place !== 'dawn') ok(S, { type: 'next' }); assert.deepEqual(at(), [], 'he is not standing in the sunrise after you broke the chair');
+  assert.deepEqual(pictures(C.sceneView(staged(newGame(2), 'throne', 50, { named: true }))).filter(p => /who-/.test(p)), ['img/who-king.webp']);
+  while (!Y.view(S).pick) ok(S, { type: 'next' }); assert.deepEqual(at(), [], 'it is in the picture'); ok(S, { type: 'choose', k: 1 }); while (S.story.at && Y.view(S).place !== 'dawn') ok(S, { type: 'next' }); assert.deepEqual(at(), [], 'he is not standing in the sunrise after you broke the chair');
   const T = staged(newGame(2), 'six', 5); assert.deepEqual(pictures(C.sceneView(T)).filter(p => /who-/.test(p)), ['img/who-hask.webp']);
   const D = staged(newGame(2), 'arch', 19); while (Y.view(D).who !== 'shade') ok(D, { type: 'next' }); const both = C.sceneView(D); assert.deepEqual(pictures(both).filter(p => /who-/.test(p)).map(p => p.replace(/-\d/, '')).sort(), ['img/who-man.webp', 'img/who-shade.webp']); assert.equal((both.match(/class="actor[^"]*\bquiet\b/g) || []).length, 1, 'the one who is listening steps back into the dark');
+});
+
+// People have put the game down in the middle of the last scene. Whatever is changed about its pictures, they have to come back to the line they were on.
+test('the lines of the last scene keep their numbers, because campaigns are saved by them', () => {
+  const at = {
+    home: { 3: /^You say it/, 6: /^There you are/, 7: /^It gets up off/, 8: /everybody through the door/, 10: /^Maud puts out/, 12: /^Tamsin has put/, 14: /^The one at your feet/ },
+    break: { 3: /^It takes one blow/, 4: /^Oh\.$/, 5: /^The dusk drains/, 6: /^Don't turn round/, 8: /^There are no more gates/, 10: /^Maud still rings/ },
+    seat: { 3: /^It fits/, 4: /^Far above/, 5: /^What was sitting/, 6: /^Somebody will come/, 8: /^I'm staying/, 10: /^Maud puts out/ } };
+  for (const [k, end] of Object.keys(at).entries()) {
+    const S = staged(newGame(2), 'end', 52, { named: true, tamsin: 'told', shade: 'kept' }), is = {};
+    while (S.story.at?.id === 'end') { const v = Y.view(S); is[S.story.at.n] = v.text; ok(S, v.pick ? { type: 'choose', k } : { type: 'next' }); }
+    for (const n in at[end]) assert.match(is[n] || 'no such line', at[end][n], `${end}, line ${n}`);
+  }
+});
+
+test('he is still there when his shadow goes to him, and while everybody is counted out', () => {
+  const S = staged(newGame(2), 'end', 52, { named: true, hask: 'kept', tamsin: 'told', shade: 'kept' }), who = {};
+  while (S.story.at?.id === 'end') { const v = Y.view(S), html = C.sceneView(S); who[v.text.split(' ').slice(0, 3).join(' ')] = [pictures(html).filter(p => /who-man/.test(p)).length, /quiet" data-who="man"/.test(html)]; ok(S, v.pick ? { type: 'choose', k: 0 } : { type: 'next' }); }
+  assert.deepEqual(who['An old man'], [0, false], 'he has not said anything yet'); assert.deepEqual(who['There you are.'], [1, false]);
+  assert.deepEqual(who['It gets up'], [1, false], 'it goes to him'); assert.deepEqual(who['Hask counts everybody'], [1, false], 'he is one of them');
+  for (const later of ['Maud puts out', 'Tamsin has put', 'The sun comes']) assert.deepEqual(who[later], [0, false], later);
+});
+
+test('once the last crown is off you see what the words say: a small shadow on a chair, and never again the king in armour', () => {
+  const place = html => pictures(html).find(p => /place-/.test(p)).replace(/.*place-|\.webp/g, '');
+  const ways = [['home', 'chair', /^It gets up off the chair/, 'vacant'], ['break', 'broken', /^It takes one blow/, 'broken'], ['seat', 'seated', /^It fits/, 'seated']];
+  for (const [k, [end, first, says, then]] of ways.entries()) {
+    const S = staged(newGame(2), 'end', 52, { named: true, tamsin: 'told', shade: 'kept' }), seen = [];
+    while (S.story.at?.id === 'end') { const v = Y.view(S), html = look(C.sceneView(S)); seen.push({ text: v.text, name: v.name, who: v.who, voice: v.voice, place: place(html), html, picked: !!S.story.did.end }); ok(S, v.pick ? { type: 'choose', k } : { type: 'next' }); }
+    assert.equal(S.story.did.end, end); for (const x of seen) { assert.doesNotMatch(x.html, /who-king/, x.text); if (!x.picked) assert.equal(x.place, 'chair', x.text); if (x.who === 'king') assert.equal(x.voice, 'man', 'without its crowns it sounds like the man it was cut from'); }
+    assert.equal(seen.find(x => x.picked).place, first, end); assert.equal(seen.find(x => says.test(x.text)).place, then, end);
+    const after = seen.filter(x => x.picked && x.who === 'king'); assert.equal(after.length, end === 'home' ? 0 : 1); for (const x of after) assert.notEqual(x.name, 'The one in the chair', `${end}: it is not in the chair any more`);
+  }
+  assert.equal(ENDINGS.seat.set, 'seated', 'and the last picture is you'); for (const e of Object.values(ENDINGS)) wanted.add(`img/place-${e.set}.webp`);
 });
 
 test('a chapter says its name once, when it begins', () => {
@@ -63,6 +101,43 @@ test('whoever is to be named is the one you are looking at', () => {
   const front = html => [...html.matchAll(/<div class="actor ([^"]*)" data-who="([^"]*)">/g)].filter(m => !/quiet/.test(m[1])).map(m => m[2]);
   const S = newGame(5); ok(S, { type: 'gate', i: S.map.find(t => t.gate?.first).i }); sweep(S, true); while (!Y.view(S).ask) ok(S, { type: 'next' }); const first = look(C.sceneView(S)); assert.deepEqual(front(first), ['risen']); assert.ok(first.includes(U.shImg(S.shadows[0]).match(/src="([^"]+)"/)[1]));
   const T = newGame(5); add(T, 'stag', { lv: 20, name: 'Ash' }); add(T, 'boar', { lv: 14 }); staged(T, 'call', 35); while (!Y.view(T).ask) ok(T, { type: 'next' }); const night = look(C.sceneView(T)); assert.deepEqual(front(night), ['risen']); assert.match(night, /img\/boar-1-shadow/, 'the one with the door open');
+});
+
+test('a beast you have beaten lies on the floor until its shadow gets up', () => {
+  const lvs = [2, 14, 30], prize = html => { const at = html.indexOf('id="prize"'); return pictures(html.slice(at, html.indexOf('class="log"', at))); };
+  for (const sp of Object.keys(SPECIES)) for (const [form, lv] of lvs.entries()) {
+    assert.equal(formFor(lv), form); const S = newGame(5), i = S.map.find(t => t.gate).i; S.raid = { kind: 'gate', i, lv, rank: 1, sp, phase: 'bind', loot: {}, party: [], bind: { sp, form: Math.max(0, form - 1), lv, mettle: 2, tries: 3 } };
+    assert.deepEqual(prize(look(R.raidView(S))), [`img/${sp}-${form}-fell.webp`]); S.raid.bind.tries = 2; assert.deepEqual(prize(R.raidView(S)), [`img/${sp}-${form}-fell.webp`], 'it stirs, and lies still');
+    S.raid.bind.up = true; assert.deepEqual(prize(look(R.raidView(S))), [`img/${sp}-${Math.max(0, form - 1)}-shadow.webp`], 'and now it stands');
+  }
+  for (const key of Object.keys(GATES).filter(k => !GATES[k].self)) for (const pic of GATES[key].trick === 'turn' ? Object.values(TURNS).map(sp => `${sp}-1-pale`) : [storyPic(newGame(5), key)]) {
+    const S = newGame(5); S.raid = { kind: 'gate', story: key, i: 3, lv: 14, rank: 2, sp: GATES[key].sp, phase: 'bind', loot: {}, party: [], bind: { sp: GATES[key].sp, form: 1, lv: 13, mettle: 4, tries: 3, sure: true, name: GATES[key].bound, pic } };
+    assert.deepEqual(prize(look(R.raidView(S))), [`img/${pic}-fell.webp`], key);
+  }
+});
+
+test('everybody stands on the same floor, and the dark is under their feet', () => {
+  const units = html => [...html.matchAll(/<div id="(foe|you|lead|prize)" class="unit[^"]*"[^>]*><i class="ground( far)?" style="--x:([\d.]+)%;--w:([\d.]+)%;--b:[\d.]+%"><\/i><img style="--b:([\d.]+)%"( class="flip")? src="img\/(\w+-\d)/g)].map(([, id, far, x, w, b, flip, name]) => ({ id, far: !!far, x: +x, w: +w, b: +b, flip: !!flip, name }));
+  const S = newGame(5), one = add(S, 'stag', { form: 2, lv: 20 }); S.party = [one.id]; ok(S, { type: 'gate', i: S.map.find(t => t.gate?.first).i }); while (S.raid.phase === 'doors' || S.story.at) S.story.at ? read(S) : ok(S, { type: 'door', k: 0 });
+  const B = S.raid.battle, everybody = [...Object.keys(SPECIES).flatMap(sp => [0, 1, 2].map(form => ({ sp, form }))), ...[0, 1, 2].map(n => ({ pic: `hunter-${n}-shadow` })), { crown: 2, el: 'flame' }]; B.lead = S.raid.party.findIndex(u => u.ref !== 'hunter');
+  for (const e of everybody) {
+    Object.assign(B.enemy, { pic: undefined, crown: undefined }, e); const seen = units(R.raidView(S)), name = e.crown ? 'sovereign-0' : e.pic ? e.pic.slice(0, 8) : `${e.sp}-${e.form}`; assert.deepEqual(seen.map(u => u.id), ['foe', 'you', 'lead'], name); assert.equal(seen[0].name, name);
+    const [x, w, b] = FEET[name], floats = ['bat', 'jelly', 'angler'].includes(e.sp); assert.deepEqual([seen[0].x, seen[0].w, seen[0].b, seen[0].far], [x, w, floats ? 0 : b, floats], name); assert.ok(x > 30 && x < 75 && w > 4 && w < 45 && b >= 2 && b < 24, name);
+  }
+  const lead = units(R.raidView(S)).at(-1); assert.ok(lead.flip); assert.equal(lead.x, 100 - FEET['stag-2'][0], 'yours look the other way, and so does the dark under them');
+  B.lead = S.raid.party.findIndex(u => u.ref === 'hunter'); assert.deepEqual(units(R.raidView(S)).map(u => u.id), ['foe', 'lead']); S.raid.phase = 'doors'; S.raid.doors = [{ type: 'fight', sp: 'crow', form: 0 }, { type: 'rest' }]; assert.deepEqual(units(R.raidView(S)).map(u => u.id), ['lead']);
+  S.raid.phase = 'done'; S.raid.won = true; S.raid.bound = one.id; S.raid.loot = { gold: 1, ess: 1, ins: 1 }; assert.deepEqual(units(R.raidView(S)).map(u => [u.id, u.name]), [['prize', 'stag-2']]);
+});
+
+test('whoever comes on in the middle of a fight stands on the floor like everybody else', async () => {
+  const el = () => ({ innerHTML: '', style: { setProperty() {} }, classList: { add() {} }, getAnimations: () => [], querySelector: () => null, append() {}, remove() {}, getBoundingClientRect: () => ({}) }), at = {};
+  Object.assign(globalThis, { document: { getElementById: id => at[id] ??= el(), querySelector: el, createElement: el }, matchMedia: () => ({ matches: true }) });
+  const come = async (S, t, tap) => { for (let n = 0; n < 40; n++) { if (S.story.at) { read(S); continue; } const was = structuredClone(S.raid), { ev } = ok(S, tap(S.raid.battle)); if (ev.some(e => e.t === t)) { at.foe = el(); await R.play(S, was, ev, async () => {}); return at.foe.innerHTML; } } };
+  const inside = key => { const S = staged(newGame(4), `${key}-opens`, 14); read(S); S.hunter.lv = 30; S.party = [add(S, 'golem', { lv: 30, form: 2 }).id]; ok(S, { type: 'gate', i: gateOf(S, key).i }); Object.assign(S.raid, { idx: S.raid.rooms, doors: null }); if (S.story.at) read(S); ok(S, { type: 'door', k: 0 }); return S; };
+  assert.match(await come(inside('understudy'), 'turn', B => { B.enemy.hp = B.enemy.max; B.lead = B.party.findIndex(u => u.el === 'stone'); B.party[B.lead].hp = B.party[B.lead].max; return { type: 'move', id: 'guard' }; }) || 'it never turned', /class="ground.*--b:/, 'a boss that changes its shape');
+  const S = newGame(5); S.hunter.lv = 40; Object.assign(S.story, { done: SCENES.filter(s => s.ch < 6).map(s => s.id), shut: Object.keys(GATES), did: { named: true, shade: 'kept', called: 'Noon' } }); S.day = 50; S.finale = { tile: S.map.find(t => t.land && t.owner === -1 && !t.gate).i, tries: 0 }; ok(S, { type: 'final' }); while (S.story.at || S.raid.phase === 'doors') S.story.at ? read(S) : ok(S, { type: 'door', k: 0 });
+  assert.match(await come(S, 'next', B => { Object.assign(B.enemy, { hp: Math.min(B.enemy.hp, 1), hold: 0, spd: 0 }); Object.assign(B.enemy.st, { shield: 0, dodge: 0 }); B.party[0].hp = B.party[0].max; return { type: 'move', id: 'strike' }; }) || 'no crown broke', /class="ground.*--b:/, 'the Sovereign without a crown');
+  delete globalThis.document; delete globalThis.matchMedia;
 });
 
 test('nobody loses a shadow by one tap, whether there is room for it or not', () => {

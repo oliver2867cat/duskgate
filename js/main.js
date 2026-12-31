@@ -2,10 +2,11 @@
 import { newGame, act, decodeSave, validSave, skillDue } from './game.js';
 import { formFor } from './world.js';
 import * as U from './ui.js';
-import { raidView, retreatSheet, play, flash, setOf } from './raidui.js';
+import { raidView, retreatSheet, play, flash, setOf, camera } from './raidui.js';
 import { sceneView } from './sceneui.js';
-import { view, cast, nameOf, cleanName, TALK } from './story.js';
+import { view, cast, cleanName, TALK } from './story.js';
 import { storyPic } from './raid.js';
+import { GATES } from './script.js';
 import { drawMap, onReady, tileAt, MAP_W, MAP_H } from './map.js';
 import { sound, voice, wake, setSound, soundOn } from './sound.js';
 
@@ -44,9 +45,9 @@ function look(e) {
   save(); render();
 }
 // While people talk, whoever stays is the same element from line to line, so stepping back into the dark is a movement and not a cut.
-// So is the button that goes on, or VoiceOver would lose its place with every line.
+// So is the button that goes on, or VoiceOver would lose its place with every line. A room that looks different comes up over what it was before.
 function goOn(old, next) {
-  const here = new Set(), box = old.querySelector('.says'), says = next.querySelector('.says'), on = box.querySelector('.on');
+  let over = false; const here = new Set(), box = old.querySelector('.says'), says = next.querySelector('.says'), on = box.querySelector('.on');
   old.className = next.className; old.style.cssText = next.style.cssText; if (next.dataset.a) old.dataset.a = next.dataset.a; else delete old.dataset.a;
   if (on && says.querySelector('.on')) {
     for (const c of [...box.children]) if (c !== on) c.remove();
@@ -54,9 +55,9 @@ function goOn(old, next) {
   }
   for (const n of [...next.children]) {
     const same = [...old.children].find(o => n.dataset.who ? o.dataset.who === n.dataset.who && o.innerHTML === n.innerHTML : n.matches('.place') && o.getAttribute('src') === n.getAttribute('src'));
-    if (same) same.className = n.className; else old.append(n); here.add(same || n);
+    if (same) same.className = n.className; else { old.append(n); over ||= n.matches('.still'); } here.add(same || n);
   }
-  for (const c of [...old.children]) if (!here.has(c)) c.remove();
+  for (const c of [...old.children]) if (!here.has(c) && !(over && c.matches('.place'))) c.remove();
 }
 // Puts new HTML on the screen but keeps picture elements that are still wanted, so nothing flickers.
 function show(html) {
@@ -70,10 +71,10 @@ function show(html) {
   }
   app.replaceChildren(...box.childNodes);
 }
-const loaded = new Map(); // fetched before they are needed: the boss, and what it looks like bound
+const loaded = new Map(); // fetched before they are needed: the boss, and what it looks like fallen and bound
 function preload() {
   const R = S.raid, f = R && formFor(R.lv), all = S.story.at ? cast(S).map(([kind, n]) => kind === 'place' ? `img/place-${n}.webp` : /src="([^"]+)/.exec(U.face(S, n))[1]) : [];
-  if (R) all.push(`img/place-${setOf(R)}.webp`, ...(R.kind === 'final' ? ['flame', 'thorn', 'stone', 'storm', 'tide'].map(e => U.src('sovereign', 0, e)) : R.story ? ['img/place-hall.webp', `img/${storyPic(S, R.story)}.webp`, U.src(R.sp, Math.max(0, f - 1), 'shadow')] : [U.src(R.sp, f), U.src(R.sp, Math.max(0, f - 1), 'shadow')]));
+  if (R) all.push(`img/place-${setOf(R)}.webp`, ...(R.kind === 'final' ? ['flame', 'thorn', 'stone', 'storm', 'tide'].map(e => U.src('sovereign', 0, e)) : R.story ? ['img/place-hall.webp', `img/${storyPic(S, R.story)}.webp`, U.src(R.sp, Math.max(0, f - 1), 'shadow'), ...(GATES[R.story].self ? [] : [`img/${R.battle?.enemy.pic || storyPic(S, R.story)}-fell.webp`])] : [U.src(R.sp, f), U.src(R.sp, f, 'fell'), U.src(R.sp, Math.max(0, f - 1), 'shadow')]));
   for (const s of all) if (!loaded.has(s)) { const i = new Image(); i.src = s; loaded.set(s, i); }
 }
 let lastSheet = null;
@@ -102,7 +103,7 @@ function render() {
 }
 // A screen reader says each new line of a scene once, with what is asked, and in a fight what the foe does next. The place it listens to has to outlive the screen.
 function hear(v) {
-  const s = v ? `${v.who ? `${nameOf(S, v.who)}: ` : ''}${v.text}${v.ask ? ` ${v.ask.text}` : v.pick ? ` You decide: ${v.pick.filter(o => !o.off).map(o => o.label).join(', or: ')}.` : ''}` : document.getElementById('intent')?.textContent || '';
+  const s = v ? `${v.who ? `${v.name}: ` : ''}${v.text}${v.ask ? ` ${v.ask.text}` : v.pick ? ` You decide: ${v.pick.filter(o => !o.off).map(o => o.label).join(', or: ')}.` : ''}` : document.getElementById('intent')?.textContent || '';
   if (heard.textContent !== s) heard.textContent = s;
 }
 function toast(s) {
@@ -143,8 +144,8 @@ async function doAct(a) {
     try { await play(S, was, out.ev, pause); } catch (e) { console.error(e); }
     busy = false;
   }
-  render(); shown = performance.now();
-  if (talking()) voice(view(S).who);
+  const cut = was ? camera() : null; render(); cut?.(); shown = performance.now();
+  if (talking()) voice(view(S).voice);
   if (['gate', 'final', 'siege', 'field', 'back'].includes(a.type)) { flash(['final', 'back'].includes(a.type) ? '#8a35ff' : '#2f8dff', 700); sound('gate'); }
   if (a.type === 'endDay') sound('day');
   const ups = {}, say = [];
