@@ -12,7 +12,7 @@ function lying(sp, form, { boss, off, tries = 3, early } = {}) {
   const S = newGame(5); Object.assign(S.hunter, { lv: [4, 14, 30][form], points: 0 }); S.story.at = null; S.story.done = ['left', 'first', 'clerk', 'six']; if (boss) { staged(S, `${boss}-opens`, 14); read(S); }
   const t = boss ? gateOf(S, boss) : S.map.find(t => t.gate?.first); if (!boss) Object.assign(t.gate, { sp, lv: [2, 14, 30][form] });
   const go = a => { const r = act(S, a); if (r.err) throw Error(r.err); }; go({ type: 'gate', i: t.i });
-  while (S.raid.phase !== 'bind') { if (S.story.at) { go({ type: 'skip' }); continue; } if (S.raid.phase === 'doors') { go({ type: 'door', k: 0 }); continue; } const e = S.raid.battle.enemy; Object.assign(e, { hp: 1, spd: 0 }); e.st.dodge = e.st.shield = 0; S.raid.battle.intent = 'none'; if (early && e.kind === 'boss') return S; go({ type: 'move', id: 'strike' }); }
+  while (S.raid.phase !== 'bind') { if (S.story.at) { go({ type: 'skip' }); continue; } if (S.raid.phase === 'loot') { go({ type: 'keep' }); continue; } if (S.raid.phase === 'doors') { go({ type: 'door', k: 0 }); continue; } const e = S.raid.battle.enemy; Object.assign(e, { hp: 1, spd: 0 }); e.st.dodge = e.st.shield = 0; S.raid.battle.intent = 'none'; if (early && e.kind === 'boss') return S; go({ type: 'move', id: 'strike' }); }
   Object.assign(S.raid.bind, { tries, open: !!off }); if (!boss) S.raid.bind.sure = false; return S; // in the very first gate the last try always works
 }
 // Plays it with every movement at its end whenever the game would wait for one.
@@ -44,9 +44,9 @@ const on = async ([w, h, bottom], shapes, calm = false) => {
     whole = await page.evaluate(async two => { const [a, b] = await Promise.all(two.map(async s => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; })); let n = 0; for (let k = 0; k < a.length; k += 4) if (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) > 24) n++; return n; }, [a, b]); });
   const show = async S => { await page.evaluate(s => { localStorage.clear(); localStorage.setItem('duskgate.save', s); localStorage.setItem('duskgate.ui', JSON.stringify({ tab: 'map', sel: null, at: Date.now() })); }, JSON.stringify(S)); await page.reload(); await page.waitForSelector('#prize.fell img'); };
   for (const [sp, form, o = {}] of shapes) {
-    const name = `${o.boss || `${sp} ${form}`} on ${phone}`; whole = null; await show(lying(sp, form, o)); const up = await steps(page, true), end = up.at(-1), call = up[1];
+    const name = `${o.boss || `${sp} ${form}`} on ${phone}`; whole = null; await show(lying(sp, form, o)); const up = await steps(page, true), end = up.at(-1), stood = up.find(x => x.says === 'It gets up.'), call = up[1];
     ok(`${name}: it goes dark in the light when you call`, call.says === 'You tell it to get up.' && call.dark && call.light === 1, JSON.stringify(call));
-    ok(`${name}: only the shadow is left once it stands`, end.says === 'It gets up.' && end.stands && end.seen === 0 && end.light === 0, JSON.stringify(end));
+    ok(`${name}: only the shadow is left once it stands`, [stood, end].every(x => x?.stands && x.seen === 0 && x.light === 0), JSON.stringify([stood, end]));
     ok(`${name}: nothing of it is missing`, whole === 0, `${whole} pixels`); ok(`${name}: the body lies still`, new Set(up.map(x => x.lies)).size === 1, up.map(x => x.lies).join(' | '));
     if (o.boss) continue; // whoever sat in a gate of the story always comes
     await show(lying(sp, form, { ...o, tries: 2 })); const no = (await steps(page, false)).at(-1); ok(`${name}: it stirs, and there it lies`, no.says === 'It stirs, and lies still.' && no.seen === 1 && !no.dark && no.light === 0, JSON.stringify(no));

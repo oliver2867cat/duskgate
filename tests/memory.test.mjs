@@ -7,7 +7,7 @@ import { SCENES, WHISPERS, GATES, WHO } from '../js/script.js';
 import { EVENTS } from '../js/events.js';
 import * as Y from '../js/story.js';
 import { shadowName, kindName } from '../js/battle.js';
-import { newGame, read, sweep, staged, gateOf } from './stage.mjs';
+import { newGame, read, sweep, staged, gateOf, onward } from './stage.mjs';
 import { playDay, listen } from './bot.mjs';
 import { U, R, words, buttons } from './see.mjs';
 
@@ -28,8 +28,8 @@ test('a shadow can be named, renamed, and given its old name back', () => {
 
 test('a shadow keeps a record of what it has done', () => {
   const S = newGame(2), t = S.map.find(t => t.gate?.first), day = S.day; ok(S, { type: 'gate', i: t.i }); sweep(S, true); while (S.story.at) read(S, { shadow: 'Wren' }); const sh = S.shadows[0]; assert.ok(sheet(S, sh.id).includes(`Raised on day ${day} at ${t.name}.`), sheet(S, sh.id)); ok(S, { type: 'finish' });
-  const u = S.map.find(t => t.gate?.first); ok(S, { type: 'gate', i: u.i }); let kills = 0; const count = () => { kills++; }; for (let n = 0; n < 30 && S.raid.phase !== 'bind'; n++) { const B = S.raid.battle; if (S.raid.phase === 'doors') { ok(S, { type: 'door', k: 0 }); continue; } B.enemy.hp = 1; B.enemy.spd = 0; B.intent = 'none'; const ev = ok(S, { type: 'move', id: 'strike' }).ev; if (ev.some(e => e.t === 'down' && e.side === 'e')) count(); }
-  assert.deepEqual([sh.deeds.kills, sh.deeds.bosses], [kills, 1]); ok(S, { type: 'leave' }); ok(S, { type: 'finish' }); assert.match(sheet(S, sh.id), kills > 1 ? new RegExp(`Put down ${kills}, one of them a boss`) : /Put down one, a boss/);
+  const u = S.map.find(t => t.gate?.first); ok(S, { type: 'gate', i: u.i }); let kills = 0; const count = () => { kills++; }; for (let n = 0; n < 30 && S.raid.phase !== 'bind'; n++) { const B = S.raid.battle; if (S.raid.phase === 'loot') { onward(S); continue; } if (S.raid.phase === 'doors') { ok(S, { type: 'door', k: 0 }); continue; } B.enemy.hp = 1; B.enemy.spd = 0; B.intent = 'none'; const ev = ok(S, { type: 'move', id: 'strike' }).ev; if (ev.some(e => e.t === 'down' && e.side === 'e')) count(); }
+  assert.deepEqual([sh.deeds.kills, sh.deeds.bosses], [kills, 1]); ok(S, { type: 'leave' }); onward(S); ok(S, { type: 'finish' }); assert.match(sheet(S, sh.id), kills > 1 ? new RegExp(`Put down ${kills}, one of them a boss`) : /Put down one, a boss/);
   S.raids = 1; const v = S.map.find(t => t.gate?.first); ok(S, { type: 'gate', i: v.i }); S.raid.doors = [{ type: 'fight', sp: 'golem', lv: 1 }]; ok(S, { type: 'door', k: 0 }); const B = S.raid.battle; B.party[1].hp = 1; B.enemy.atk = 1e5; B.enemy.hp = 1e5; B.enemy.spd = 1e5; B.intent = 'strike'; ok(S, { type: 'move', id: 'strike' }); assert.equal(sh.deeds.fell, 1); ok(S, { type: 'retreat' }); ok(S, { type: 'finish' }); assert.match(sheet(S, sh.id), /Fallen once/);
   const old = add(S, 'crow'), text = sheet(S, old.id); assert.ok(!/Raised on|Put down|Fallen|undefined|NaN/.test(text), 'nothing is made up for one that joined before records were kept'); S.map.find(t => t.gate?.first).gate.sent = [old.id];
   for (let n = 0; n < 40 && !old.deeds?.gates; n++) { S.map.find(t => t.gate).gate.sent = [old.id]; old.lv = 60; ok(S, { type: 'endDay' }); ok(S, { type: 'closeReport' }); listen(S); S.event = null; } assert.match(sheet(S, old.id), /Closed (one gate|\d+ gates) without you/);
@@ -80,7 +80,8 @@ test('people of the story come by again, and never in a way that contradicts it'
 const OLD = JSON.parse(readFileSync(new URL('./old-saves.json', import.meta.url), 'utf8'));
 test('campaigns from before the story join it where they stand, and lose nothing', () => {
   for (const [name, was] of Object.entries(OLD)) {
-    const S = validSave(structuredClone(was)); assert.ok(S, name); for (const k of ['day', 'gold', 'ess', 'seed', 'hunter', 'shadows', 'party', 'map', 'rivals', 'tech', 'raid', 'report', 'over', 'stats']) assert.deepEqual(S[k], was[k], `${name}: ${k}`);
+    const S = validSave(structuredClone(was)), bare = structuredClone(S); assert.ok(S, name); for (const t of bare.map) if (t.gate) delete t.gate.gear; delete bare.hunter.found; delete bare.hunter.worn; if (bare.raid) { assert.equal(bare.raid.old, 1, 'a raid that was on stays as hard as it was'); delete bare.raid.old; } for (const k of ['day', 'gold', 'ess', 'seed', 'hunter', 'shadows', 'party', 'map', 'rivals', 'tech', 'raid', 'report', 'over', 'stats']) assert.deepEqual(bare[k], was[k], `${name}: ${k}`); // all but the gear there is now
+    assert.equal(!!S.waiting, name !== 'fresh' && !S.over, name);
     if (S.over) { assert.equal(S.story.at, null); assert.ok(words(U.overView(S)).length > 40); assert.ok(U.titleView(S, {})); continue; }
     if (S.raid) { assert.equal(S.story.at, null, 'nobody talks into a fight'); assert.ok(R.raidView(S)); sweep(S); ok(S, { type: 'finish' }); } if (S.report) { assert.equal(S.story.at, null); ok(S, { type: 'closeReport' }); }
     assert.equal(S.story.at?.id, 'left', `${name} starts with the beginning`); const first = read(S).map(v => v.text).join(' '); assert.equal(/never told anyone/.test(first), name !== 'fresh'); if (name !== 'fresh') assert.ok(!/three small gates|stood empty/i.test(first), 'nothing it says is long past'); assert.equal(S.story.at, null, 'one thing at a time');

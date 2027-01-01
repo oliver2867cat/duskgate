@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { serve, chromium } from './shot.mjs';
 import { newGame as begin, act } from '../js/game.js';
+import { PIECES } from '../js/data.js';
 import { canReach } from '../js/world.js';
 import * as Y from '../js/story.js';
 import { SCENES, GATES } from '../js/script.js';
@@ -22,6 +23,7 @@ const states = {
   fight: until(structuredClone(mid), quiet(S => S.raid?.phase === 'battle' && S.raid.battle.phase === 'act' && S.raid.battle.enemy.kind === 'elite')),
   boss: until(structuredClone(mid), quiet(S => S.raid?.phase === 'battle' && S.raid.battle.phase === 'act' && S.raid.battle.enemy.kind === 'boss')),
   bind: until(structuredClone(mid), quiet(S => S.raid?.phase === 'bind')),
+  find: until(structuredClone(mid), quiet(S => S.raid?.phase === 'loot' && PIECES[S.raid.find.id].slot !== 'held')), held: until(structuredClone(mid), quiet(S => S.raid?.phase === 'loot' && PIECES[S.raid.find.id].slot === 'held')),
   bound: until(structuredClone(mid), quiet(S => S.raid?.phase === 'done' && S.raid.bound)),
   report: until(structuredClone(mid), quiet(S => S.report && !S.raid)),
   event: until(structuredClone(mid), quiet(S => S.event && !S.report && !S.raid)),
@@ -65,9 +67,9 @@ await Promise.all([
   },
   async ({ page, open, snap }) => {
     await open('mid');
-    for (const [n, t] of [['07-shadows', 'Shadows'], ['09-hunter', 'Hunter'], ['10-research', 'Research'], ['11-guilds', 'Guilds']]) { await page.click(`nav >> text=${t}`); await snap(n); if (t === 'Hunter') { await page.evaluate(() => document.querySelector('.gear').previousElementSibling.previousElementSibling.scrollIntoView()); await snap('09b-gear'); } if (t === 'Shadows') { await page.click('.party .card'); await snap('08-shadow'); await page.evaluate(() => { const e = document.querySelector('.sheet'); e.scrollTop = e.scrollHeight; }); await snap('08b-shadow'); await page.evaluate(() => { document.querySelector('.sheet').scrollTop = 0; }); await page.click('[aria-label=Close]'); } }
+    for (const [n, t] of [['07-shadows', 'Shadows'], ['09-hunter', 'Hunter'], ['10-research', 'Research'], ['11-guilds', 'Guilds']]) { await page.click(`nav >> text=${t}`); await snap(n); if (t === 'Hunter') { await page.click('.places .card >> nth=0'); await snap('09b-gear'); await page.click('[aria-label=Close]'); } if (t === 'Shadows') { await page.click('.party .card'); await snap('08-shadow'); await page.evaluate(() => { const e = document.querySelector('.sheet'); e.scrollTop = e.scrollHeight; }); await snap('08b-shadow'); await page.evaluate(() => { document.querySelector('.sheet').scrollTop = 0; }); await page.click('[aria-label=Close]'); } }
   },
-  async ({ open, snap }) => { for (const [n, s] of [['12-doors', 'doors'], ['13-fight', 'fight'], ['14-boss', 'boss'], ['15-bind', 'bind'], ['16-bound', 'bound'], ['17-report', 'report']]) { await open(s); await snap(n); } },
+  async ({ open, snap }) => { for (const [n, s] of [['12-doors', 'doors'], ['13-fight', 'fight'], ['14-boss', 'boss'], ['14b-find', 'find'], ['14c-held', 'held'], ['15-bind', 'bind'], ['16-bound', 'bound'], ['17-report', 'report']]) { await open(s); await snap(n); } },
   async ({ page, open, snap, tap }) => {
     await open('event'); await snap('18-event-waiting'); await page.click(`[data-a*='"event"']`); await snap('19-event');
     await open('spare'); await tap('t.gate?.twist && W.canReach(S, t)'); await snap('20-twist');

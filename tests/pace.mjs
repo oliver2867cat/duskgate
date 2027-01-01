@@ -21,10 +21,10 @@ if (process.env.TUNE) merge(D, JSON.parse(process.env.TUNE));
 
 const N = +process.argv[2] || 20, level = process.argv[3] || 'standard', skill = process.argv[4] || 'keen', line = process.argv[5] === 'line';
 const med = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : NaN, avg = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), pct = (a, f) => Math.round(100 * a.filter(f).length / Math.max(1, a.length));
-const rounds = { fight: [], elite: [], boss: [], sovereign: [] }, taps = [], firsts = { shadow: [], second: [], evolve: [], skill: [], tech: [] }, purse = {}, gap = [], ends = [], left = [], moves = {}, kinds = [], lost = [[], [], [], [], [], []], idle = [], easy = [], sent = [], tries = [], talks = [], tale = {}, late = [], ended = {};
+const rounds = { fight: [], elite: [], boss: [], sovereign: [] }, taps = [], firsts = { find: [], shadow: [], second: [], evolve: [], skill: [], tech: [] }, found = [], purse = {}, gap = [], ends = [], left = [], moves = {}, kinds = [], lost = [[], [], [], [], [], []], idle = [], easy = [], sent = [], tries = [], talks = [], tale = {}, late = [], ended = {};
 for (let seed = 1; seed <= N; seed++) {
   const S = newGame(seed * 101, level), got = {};
-  let n = 0, seen = null, dayTaps = 0, talk = 0, prev = null, joy = 0;
+  let n = 0, finds = 0, held = null, seen = null, dayTaps = 0, talk = 0, prev = null, joy = 0;
   const first = k => { if (!got[k]) { got[k] = 1; firsts[k].push(S.day); } };
   const treat = () => { gap.push(n - joy); joy = n; };
   const log = (a, r) => {
@@ -38,6 +38,7 @@ for (let seed = 1; seed <= N; seed++) {
       if (e.t === 'bind' && e.ok) { first(S.shadows.length > 1 ? 'second' : 'shadow'); treat(); }
       if (e.t === 'toast' && /Research/.test(e.s)) { first('tech'); treat(); }
     }
+    if (S.raid?.phase === 'loot' && held !== S.raid.find) { held = S.raid.find; first('find'); treat(); finds++; }
     if (['evolve', 'skill'].includes(a.type)) first(a.type);
     if (['evolve', 'skill', 'claim', 'build', 'gear', 'temper', 'answer'].includes(a.type)) treat();
     if (a.type === 'gate') easy.push(S.raid.lv - S.hunter.lv);
@@ -54,7 +55,7 @@ for (let seed = 1; seed <= N; seed++) {
     if (S.day % 10 === 0) { const p = purse[S.day] ||= { gold: [], ess: [], lv: [], land: [], dread: [], shadows: [] }; p.gold.push(S.gold); p.ess.push(S.ess); p.lv.push(S.hunter.lv); p.land.push(W.owned(S).length); p.dread.push(S.dread); p.shadows.push(S.shadows.length); }
     idle.push(S.shadows.filter(s => !S.party.includes(s.id) && !W.awayAt(S, s) && !S.map.some(t => t.guard === s.id)).length);
   }
-  kinds.push(S.seen.length); ends.push([S.over, S.day]);
+  kinds.push(S.seen.length); ends.push([S.over, S.day]); found.push([finds / S.day, Object.keys(S.hunter.found).length]);
 }
 const won = pct(ends, e => e[0] === 'won'), day = med(ends.filter(e => e[0] === 'won').map(e => e[1])), worst = [...gap].sort((a, b) => b - a)[Math.floor(gap.length / 20)], R = Object.values(rounds).map(a => avg(a).toFixed(1)), all = Object.values(moves).reduce((a, b) => a + b, 0), at = (d, k) => purse[d] ? med(purse[d][k]) : '-';
 const gates = Object.entries(tale).map(([k, a]) => `${k} ${Math.round(100 * avg(a))}%`).join(' '), after = Object.entries(ended).map(([k, v]) => `${k} ${v}`).join(' ');
@@ -68,5 +69,6 @@ else {
   console.log(`rounds: fight ${R[0]}, elite ${R[1]}, boss ${R[2]}, sovereign ${R[3]}. Choices: ${share}`);
   console.log(`health left after a won raid ${Math.round(100 * avg(left))}%, close calls ${pct(left, x => x < 0.33)}%. Raids lost by rank E to S: ${lost.map(a => `${Math.round(100 * avg(a))}% of ${a.length}`).join(', ')}`);
   for (const [d, p] of Object.entries(purse)) console.log(`day ${d}: ${Object.entries(p).map(([k, a]) => `${k} ${med(a)}`).join(', ')}`);
+  console.log(`finds a day ${avg(found.map(f => f[0])).toFixed(1)}, and ${avg(found.map(f => f[1])).toFixed(1)} of ${Object.keys(D.PIECES).length} different things by the end`);
   console.log(`kinds bound ${avg(kinds).toFixed(1)} of 15, shadows with nothing to do ${avg(idle).toFixed(1)}, gate level minus yours ${avg(easy).toFixed(1)}`);
 }

@@ -53,10 +53,10 @@ export const FORM_MULT = [1, 1.13, 1.28];
 // Hunter skills. Using one never ends your turn, but only one per round.
 export const SKILLS = {
   cut: { name: 'Quick cut', rank: 0, cost: 3, text: 'You strike once.' },
-  step: { name: 'Shadowstep', rank: 1, cost: 4, text: 'Your lead dodges the next hit.' },
-  mend: { name: 'Mend', rank: 1, cost: 5, text: 'Heal your lead by 35%.' },
+  step: { name: 'Shadowstep', rank: 1, cost: 4, text: 'Whoever is in front dodges the next hit.' },
+  mend: { name: 'Mend', rank: 1, cost: 5, text: 'Heal whoever is in front by 35%.' },
   sunder: { name: 'Sunder', rank: 2, cost: 4, text: 'Enemy defence falls by 40% for 3 rounds.' },
-  rally: { name: 'War cry', rank: 2, cost: 5, text: 'Your lead hits 50% harder for 3 rounds.' },
+  rally: { name: 'War cry', rank: 2, cost: 5, text: 'Whoever is in front hits 50% harder for 3 rounds.' },
   relay: { name: 'Relay', rank: 3, cost: 3, text: 'Your next swap this round is free.' },
   silence: { name: 'Silence', rank: 3, cost: 6, text: 'Cancel the enemy\'s next move.' },
   rise: { name: 'Second rising', rank: 4, cost: 9, text: 'Raise a fallen shadow at half health. Once per raid.' },
@@ -75,12 +75,75 @@ export const STATS = {
 // What the first skill you passed over costs in gold, and how much more each one after it.
 export const SKILL_PRICE = [600, 300];
 
-// Bought with gold, without a limit. The name changes every 4 levels.
+// What the smith makes of each place, for gold, without a limit. It stays when you change what you wear there.
 export const GEAR = {
-  blade: { name: 'Blade', per: 5, text: 'You and your skills hit harder', tiers: ['Chipped dagger', 'Gate-iron dagger', 'Fang of the deep', 'Nightglass edge', 'Crownbreaker'] },
-  coat: { name: 'Coat', per: 3, text: 'More health for the whole party', tiers: ['Torn coat', 'Boiled hide', 'Wraithcloth', 'Black scale', 'Mantle of dusk'] },
-  banner: { name: 'Banner', per: 3, text: 'Your shadows hit harder', tiers: ['Rag on a spear', 'Guild colours', 'Grave standard', 'Howling banner', 'Banner of the last night'] },
+  blade: { name: 'Blade', old: 'Your old dagger', per: 5, up: 'your attack', text: 'It works when you hit something yourself: with a skill, or in front. The first Quick cut of a fight is free.' },
+  coat: { name: 'Coat', old: 'Your old coat', per: 3, up: "everyone's health", text: 'It looks after whoever is in front.' },
+  banner: { name: 'Banner', old: 'Your old banner', per: 3, up: "your shadows' attack", text: 'Any banner makes your shadows hit harder. What else it does is its own business.' },
 };
+// What beasts carry. You own one thing of each kind, always at the best rank you have found. Three places are your own, and you wear one thing in each:
+// a blade works when you hit something yourself, a coat looks after whoever is in front, a banner after your shadows. The rest is for shadows, one thing each.
+// by: who carries it: a kind of beast, or a boss of the story, and then it is there once and as good as you are. orb: elites of this element carry it, and a
+// strike takes that element and does what it does. arm: bosses of this element carry it. only: it does this and nothing else. v: how much it does, from E-rank to S-rank. short: for a door. dry: for a quiet moment.
+const pc = (slot, by, name, short, v, says, dry) => ({ slot, by, name, short, v, says, dry });
+const orb = (el, name, does, v, says, dry) => ({ slot: 'held', orb: el, name, short: `Strike ${does}`, v, says: n => `Its Strike becomes a ${ELEMENTS[el].name} move${says(n)}.`, dry });
+const arm = (el, name, short, v, says, dry) => ({ slot: 'held', arm: el, name, short, v, says, dry });
+export const PIECES = {
+  needle: pc('blade', 'spider', 'Widow\'s needle', 'Poison', [22, 24, 26, 28, 30, 32], n => `Your blade poisons: ${n}% of the damage again, each round for 3 rounds.`, 'It goes in without a sound. The rest happens later.'),
+  foil: pc('blade', 'duelist', 'Duelist\'s courtesy', 'Every third hit', [2, 2.1, 2.2, 2.3, 2.4, 2.5], n => `Every third hit with your blade is ${n} times as hard.`, 'It salutes twice. The third time, it doesn\'t.'),
+  eelglass: pc('blade', 'serpent', 'Riverglass knife', 'Hits heal', [3.5, 4, 4.5, 5, 5.5, 6], n => `Each hit with your blade heals whoever is in front by ${n}% of health.`, 'Hold it up to the light. Something long goes past inside.'),
+  thorn: pc('blade', 'briar', 'Regent\'s mercy', 'Finishes them', [1.7, 1.8, 1.9, 2, 2.1, 2.2], n => `Your blade hits ${n} times as hard on anything below half health.`, 'For cutting back what is already dying.'),
+  shard: pc('blade', 'bat', 'Hairline knife', 'Cracks armour', [20, 22, 24, 26, 28, 30], n => `Your blade cracks armour: everyone hits the enemy ${n}% harder for 2 rounds.`, 'It chimes when it finds a crack. It always finds one.'),
+  stage: { ...pc('blade', 'understudy', 'Stage dagger', 'Always strong', [1, 1, 1, 1, 1, 1], () => 'Your blade is strong against everyone. That puts out no gold marks.', 'The blade slides into the handle. They bleed anyway.'), only: true },
+  other: pc('blade', 'mirror', 'The other dagger', 'Hits twice', [35, 35, 35, 35, 35, 35], n => `Your blade hits twice. The second hit does ${n}% of the first.`, 'Your dagger, down to the last scratch. You still have yours, too.'),
+  kiln: pc('coat', 'kiln', 'Furnace coat', 'Burns back', [25, 27, 29, 31, 33, 35], n => `Whatever hits the one in front burns for 2 rounds: ${n}% of the blow each round.`, 'Still warm. On some mornings it smells of bread.'),
+  cairn: pc('coat', 'golem', 'Coat of small stones', 'Guard shields', [12, 14, 16, 18, 20, 22], n => `Guard also leaves a shield worth ${n}% of health, and half as much each time after that.`, 'Travellers added one each. It weighs what you\'d think.'),
+  flint: pc('coat', 'boar', 'Stubborn hide', 'Tough when hurt', [40, 42, 44, 46, 48, 50], n => `Below half health, whoever is in front takes ${n}% less damage.`, 'The boar it came from had to be told twice.'),
+  barnacle: pc('coat', 'crab', 'Barnacle coat', 'Starts shielded', [14, 17, 20, 23, 26, 29], n => `Every fight starts behind a shield worth ${n}% of health.`, 'It came off a shipwreck. The ship isn\'t coming back for it.'),
+  moss: pc('coat', 'stag', 'Moss coat', 'Heals each round', [4, 4.4, 4.8, 5.2, 5.6, 6], n => `Whoever is in front heals ${n}% after every round without a guard.`, 'It grows back. So do you, a little.'),
+  door: pc('coat', 'warden', 'The shut door', 'Guard hits back', [60, 60, 60, 60, 60, 60], n => `Guard against a heavy blow, and ${n}% of it goes back.`, 'They shut it on you once. Now you choose who it shuts on.'),
+  pack: pc('banner', 'hound', 'Pack banner', 'Stronger shadows', [7, 8, 9, 10, 11, 12], n => `Your shadows hit ${n}% harder for each of them still standing.`, 'One corner is chewed. They all stand a little closer to it.'),
+  feather: pc('banner', 'crow', 'Crow banner', 'Swap and strike', [100, 110, 120, 130, 140, 150], n => `If swapping is your move, whoever steps in strikes at once, with ${n}% of its strength.`, 'It gets there a second before you do.'),
+  storm: pc('banner', 'jelly', 'Bottled weather', 'More mana', [1, 1, 2, 2, 3, 3], n => `${n} more mana at the start of every fight, and 1 more every second round.`, 'Do not open it indoors. Somebody has written that on the lid.'),
+  lure: pc('banner', 'angler', 'Deepwater lamp', 'More loot', [20, 25, 30, 35, 40, 45], n => `${n}% more gold and essence from everything you beat.`, 'Coins roll towards it. So do other things.'),
+  votive: pc('banner', 'candle', 'Wake candles', 'Easier raising', [6, 8, 10, 12, 14, 16], n => `Shadows are ${n}% easier to raise, and get up with 1 star more.`, 'Lit for the dead. Now and then one gets up and puts them out.'),
+  tally: pc('banner', 'tally', 'Tally sticks', 'Stay and hit', [10, 10, 10, 10, 10, 10], n => `Whoever stays in front hits ${n}% harder every round, up to ${n * 5}%.`, 'Every notch is somebody. There is room for one more.'),
+  bell: pc('banner', 'bell', 'The altar bell', 'Heals on three', [7, 7, 7, 7, 7, 7], n => `On every third round, everyone still standing heals ${n}%.`, 'There is still water in it. It rings on three all the same.'),
+  ember: orb('flame', 'Caged ember', 'burns', [30, 35, 40, 45, 50, 55], n => ` and burns: ${n}% of the blow again, each round for 2 rounds`, 'It was put in the cage for its own good. It disagrees.'),
+  heart: orb('thorn', 'Bramble heart', 'heals it', [18, 21, 24, 27, 30, 33], n => `, and heals it by ${n}% of the blow`, 'It still beats. A little slower when it rains.'),
+  eye: orb('stone', 'Quarry eye', 'shields it', [7, 8, 9, 10, 11, 12], n => `, and leaves it a shield worth ${n}% of its health`, 'It doesn\'t blink. Sooner or later, you will.'),
+  egg: orb('storm', 'Thunder egg', 'can stun', [16, 18, 20, 22, 24, 26], n => `, and stuns ${n}% of the time, half that on the Dusk Sovereign`, 'Something in there is awake, and bored.'),
+  pearl: orb('tide', 'Moon pearl', 'can weaken', [60, 66, 72, 78, 84, 90], n => `, and weakens ${n}% of the time`, 'It pulls towards the sea. So does everything, in the end.'),
+  sword: arm('stone', 'Barrow sword', 'Hits harder', [20, 25, 30, 35, 40, 45], n => `Everything it does hits ${n}% harder.`, 'They buried it so that nobody would have to lift it again.'),
+  spear: arm('tide', 'Patient spear', 'First blow counts', [40, 50, 60, 70, 80, 90], n => `Its first attack after stepping in front hits ${n}% harder.`, 'It has waited longer than this. It doesn\'t mind.'),
+  lid: arm('thorn', 'Coffin lid', 'Will not fall', [25, 30, 35, 40, 45, 50], n => `Once in every fight, the blow that would finish it leaves it at ${n}% health.`, 'The owner won\'t be needing it. The owner was quite clear about that.'),
+  glass: arm('storm', 'Impatient hourglass', 'Moves come back', [50, 60, 70, 80, 90, 100], n => `${n < 100 ? `${n}% of the time, a` : 'Any'} move it has used is ready again at once.`, 'It runs out early, on purpose.'),
+  cup: arm('flame', 'Beggar\'s cup', 'Hits heal it', [8, 10, 12, 14, 16, 18], n => `Heals it by ${n}% of the harm it does.`, 'It is never full, and it never stops asking.'),
+};
+export const does = (id, rank) => PIECES[id].says(PIECES[id].v[rank]);
+// Its name in the middle of a sentence.
+export const the = id => PIECES[id].name.replace(/^(The )?/, 'the ');
+const first = f => Object.keys(PIECES).find(f);
+export const pieceOf = by => first(k => PIECES[k].by === by), orbOf = el => first(k => PIECES[k].orb === el), armOf = el => first(k => PIECES[k].arm === el);
+export const oneOfAKind = id => !!PIECES[id].by && !SPECIES[PIECES[id].by];
+// How much better each place gets with every rank of what you wear there, in percent, beside what the piece itself does.
+export const WORN = { blade: 5, coat: 2, banner: 2 };
+// How much more a shadow is worth that carries something, whatever it is, where nobody sees what it does with it: sent to a gate, or on guard.
+export const LENT = 0.2;
+// How many bosses carry something, when it would be any use to you: what their kind has, or a weapon for a shadow. In a hoard they always do, and so does
+// whoever wears a crown, and then it is a better one.
+export const CARRY = 0.25;
+// What waits for somebody who was playing before beasts carried anything. A blade they have to take from somebody.
+export const GIFT = ['moss', 'pack'];
+// A raid has one pair of doors with gear behind both if you have found nothing for more than so many days, and otherwise with these odds. Then how much likelier
+// it is for a place where you have nothing yet, or something you use, but better.
+export const ARMOURY = { days: 2, odds: 0.1, empty: 8, used: 12 };
+// What else a beast behind a door may carry: this much at level 0, and more for every level. Chance: how many pairs of doors have an elite behind one of them.
+// It is tougher, and carries twice as much, or this often the orb of its element.
+export const PRIZES = { gold: [18, 2.7], ess: [4, 0.6], ins: [2.5, 0.2] };
+export const ELITE = { from: 5, chance: 0.4, times: 2, orb: 0.6 };
+// A spring is offered when somebody has less than this share of their health, as often as chance says, and heals so much.
+export const SPRING = { under: 0.5, chance: 0.5, heal: 0.4 };
 export const gearCost = n => Math.round(45 * 1.27 ** n);
 // Essence the hunter takes in for one stat point; dearer each time.
 export const absorbCost = n => Math.round(60 * 1.18 ** n);
@@ -156,7 +219,7 @@ export const QUESTS = {
   strong: { text: 'Land 4 strong hits', n: 4 },
   guard: { text: 'Use Guard twice in fights', n: 2 },
   clear: { text: 'Clear a gate', n: 1 },
-  swap: { text: 'Swap your lead twice', n: 2 },
+  swap: { text: 'Swap who is in front twice', n: 2 },
   skill: { text: 'Use 3 hunter skills', n: 3 },
   land: { text: 'Claim or build something', n: 1 },
 };
@@ -167,6 +230,8 @@ export const FOES = {
   bend: 1.6, king: 44,
   hp: { fight: [0.85, 2.1], elite: [1.35, 3.5], boss: [1.7, 5], sovereign: [10.2, 10.2] },
   atk: { fight: [0.7, 1.5], elite: [0.8, 1.8], boss: [0.8, 1.9], sovereign: [2.4, 2.4] },
+  // And with what you wear and what your shadows carry: so much more of everybody's health and attack, all of it from this level on, and how soon most of it is there.
+  geared: { hp: [0.6, 30, 0.5], atk: [0.15, 25, 0.7] },
 };
 // Gate levels by day, and how much likelier a group is to close a gate for each shadow of the gate's own level.
 export const GATE_PACE = [2, 0.84];

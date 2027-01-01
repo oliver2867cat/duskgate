@@ -1,8 +1,9 @@
 # Duskgate
 
 A dark fantasy game for one player on an iPhone. You run a hunter guild on a map of regions, raid monster gates, raise the
-bosses you beat as shadows, and get ready for the Last Gate on day 50. A story runs through it in short scenes, with choices that
-come back later and more than one ending. No ads, no accounts, nothing to buy.
+bosses you beat as shadows, take what they carried for yourself and for them, and get ready for the Last Gate on day 50.
+A story runs through it in short scenes, with choices that come back later and more than one ending.
+No ads, no accounts, nothing to buy.
 
 ## Put it on an iPhone
 

@@ -1,11 +1,11 @@
 // Home screens: map, shadows, hunter, research, guilds and the sheets that slide over them. Everything returns HTML text.
-import { SPECIES, ELEMENTS, SKILLS, STATS, TERRAIN, BUILDINGS, TECH, GUILDS, QUESTS, LEVELS, RANKS, GEAR, SKILL_PRICE, TWISTS, CROWN, twistText, TEMPER_COST, EVOLVE_LEVEL, FINAL_DAY, LAST_DAY, WHEEL, gearCost, absorbCost, beatenBy, beats, rankOf } from './data.js';
+import { SPECIES, ELEMENTS, SKILLS, STATS, TERRAIN, BUILDINGS, TECH, GUILDS, QUESTS, LEVELS, RANKS, GEAR, PIECES, WORN, GIFT, SKILL_PRICE, TWISTS, CROWN, twistText, TEMPER_COST, EVOLVE_LEVEL, FINAL_DAY, LAST_DAY, WHEEL, gearCost, absorbCost, beatenBy, beats, rankOf, does, the, oneOfAKind } from './data.js';
 import { EVENTS, optionsOf, describe, possible } from './events.js';
 import { soundOn } from './sound.js';
 import * as W from './world.js';
 import { cap, muster, sovereignLevel, heroForm, storyPic, list } from './raid.js';
-import { hunterStats, shadowStats, shadowName, kindName, shadowUnit, movesOf, xpNeed, manaMax, critChance, gearUp } from './battle.js';
-import { techCost, techOpen, studyCost, evolveLevel, evolveCost, trainCost, releaseGain, skillDue, passedOver, skillCost, guardOf, questsDone, score, encodeSave } from './game.js';
+import { hunterStats, shadowStats, shadowName, kindName, shadowUnit, movesOf, xpNeed, manaMax, critChance, rankNow, gearUp } from './battle.js';
+import { techCost, techOpen, studyCost, evolveLevel, evolveCost, trainCost, releaseGain, skillDue, passedOver, skillCost, guardOf, putOn, questsDone, score, encodeSave } from './game.js';
 import { icon } from './icons.js';
 import { ownerColor } from './map.js';
 import { ENDINGS, WHO, GATES } from './script.js';
@@ -20,7 +20,7 @@ export const pic = (name, flip = false) => `<img${flip ? ' class="flip"' : ''} s
 export const place = (name, cls = '') => `<img class="place ${cls}" src="img/${name === 'title' ? 'title' : `place-${name}`}.webp" alt="" draggable="false">`;
 export const elColor = el => el ? ELEMENTS[el].color : '#b9c8e2';
 export const shImg = sh => img(sh.sp, sh.form, 'shadow', true);
-export const heroImg = S => img('hunter', heroForm(S), 'wild', true);
+export const heroImg = S => img('hunter', heroForm(S), S.hunter.worn.blade ? `wild-${S.hunter.worn.blade}` : 'wild', true); // with the blade you use
 export const face = (S, who) => who === 'shade' ? pic(`who-shade-${heroForm(S)}`, true) : pic(`who-${WHO[who].pic}`); // your shadow stands on your side
 // data-a holds the action; anything with "ui" only changes the screen.
 export const btn = (a, label, cls = '', off = false, small = '') => `<button class="${cls}" data-a='${JSON.stringify(a)}' ${off ? 'disabled' : ''}>${label}${small ? `<small>${small}</small>` : ''}</button>`;
@@ -29,18 +29,41 @@ export const elTag = el => `<span class="tag">${dot(el)}${ELEMENTS[el].name}</sp
 export const bar = (v, max, col = 'var(--ice)', shield = 0, more = '') => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, v / max * 100))}%;--c:${col}"></i>${shield ? `<b style="width:${Math.min(100, shield / max * 100)}%"></b>` : ''}${more}</div>`;
 export const hpCol = k => k > 0.5 ? '#3fc98c' : k > 0.22 ? '#f0a840' : '#ff4152';
 const stars = n => `<span class="stars" role="img" aria-label="${n} of 5 stars">${icon('star').repeat(n)}</span>`;
+// Something that beasts carry: what sort of thing it is, how good, and what it does. big: its picture stands somewhere else, by itself.
+const PLUS = { blade: 'attack', coat: 'health', banner: 'shadow attack' };
+export const sortOf = (id, rank) => { const { slot, only } = PIECES[id]; return slot === 'held' ? `For a shadow, ${RANKS[rank]}-rank` : `${GEAR[slot].name}, ${RANKS[rank]}-rank${only ? '' : `, +${WORN[slot] * (rank + 1)}% ${PLUS[slot]}`}`; };
+export const piece = (id, rank, { title = PIECES[id].name, dry = false, more = '', cls = '' } = {}) => `<div class="piece ${cls}">${cls === 'big' ? '' : pic(`gear-${id}`)}<div><h3>${title}</h3><small class="sun">${sortOf(id, rank)}</small><p>${does(id, rank)}</p>${dry ? `<p class="dry">${PIECES[id].dry}</p>` : ''}${more}</div></div>`;
+// What a shadow carries floats beside it, wherever you see the two of them.
+export const beside = sh => PIECES[sh.holds] ? `<span class="thing">${pic(`gear-${sh.holds}`)}</span>` : '';
+// On a narrow card a long name folds where its two words meet. One that you gave stays as you wrote it.
+const fold = s => s.replace(/^(Bramble|Mountain|Thunder|Hedge|Thorn|Storm|Root|Burr|Lamp|Beacon|Quarry|Cairn)(?=[a-z]{3})/, '$1\u00ad'), called = sh => `<span class="n">${sh.name ? esc(sh.name) : fold(kindName(sh))}</span>`;
+// Somebody who could carry something, with what it carries now.
+const hands = (sh, a) => `<button class="card" style="--c:${elColor(SPECIES[sh.sp].el)}" data-a='${JSON.stringify(a)}'>${shImg(sh)}${beside(sh)}${called(sh)}<small class="mute">${sh.holds ? PIECES[sh.holds].name : 'Carries nothing'}</small></button>`;
+// What you can do with something that has just turned up: use it, hand it to one of those who are there, or keep it for later.
+export function offer(S, id, there, keep) {
+  const { slot } = PIECES[id], now = S.hunter.worn[slot], later = btn(keep, 'Keep it for later', '', false, slot === 'held' ? 'Give it to anyone, under Shadows' : ''), use = btn({ type: 'wear', id }, 'Use it', 'go', false, now ? 'You keep both' : '');
+  if (now === id || S.shadows.some(s => s.holds === id)) return btn(keep, 'Go on', 'go');
+  if (slot === 'held') { const all = there.map(k => S.shadows.find(s => s.id === k)).filter(Boolean); return `${all.length ? `<h3>Who gets it?</h3><div class="hands">${all.map(sh => hands(sh, { type: 'give', ...(keep.type === 'keep' ? {} : { id }), to: sh.id })).join('')}</div>` : '<p class="small">None of your shadows is here to take it.</p>'}${later}`; }
+  return now ? `<div class="now">${piece(now, rankNow(S, now), { title: `You're using ${the(now)}` })}</div><div class="row">${use}${later}</div>` : use;
+}
 const kv = o => `<div class="kv">${Object.entries(o).map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}</div>`;
 const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 
 /* ---------- advice ---------- */
 
 const idle = (S, sh) => !S.party.includes(sh.id) && !guardOf(S, sh) && !W.awayAt(S, sh);
+// A place where you wear nothing although you have something for it.
+const bare = S => S.waiting ? null : Object.keys(GEAR).find(k => !S.hunter.worn[k] && Object.keys(S.hunter.found).some(id => PIECES[id].slot === k));
+// Something for a shadow that nobody has, while somebody in the party carries nothing.
+const spare = S => S.waiting || inParty(S).every(s => s.holds) ? null : Object.keys(S.hunter.found).find(id => PIECES[id].slot === 'held' && !S.shadows.some(s => s.holds === id));
 const learned = S => Object.keys(TECH).every(k => S.tech.done.includes(k)), canStudy = S => learned(S) && S.tech.bank >= studyCost(S.hunter.read || 0);
 export function advice(S) {
   const land = W.owned(S);
   if (!S.shadows.length) return 'Tap a gate beside your hall and raid it. Its boss becomes your first shadow.';
   if (S.hunter.points) return `You have ${plural(S.hunter.points, 'stat point')} to spend. Open Hunter.`;
   if (skillDue(S)) return 'You reached a new rank. Choose a skill in Hunter.';
+  if (bare(S)) return `You have a ${bare(S)} and don't use it. Open Hunter.`;
+  if (spare(S)) return `Nobody carries the ${PIECES[spare(S)].name}. Open Shadows and hand it to somebody.`;
   if (!S.tech.cur && Object.keys(TECH).some(k => techOpen(S, k))) return 'Nothing is being researched. Open Research and choose.';
   if (canStudy(S)) return 'You have enough insight for a stat point. Open Research.';
   if (S.finale) return `The Last Gate is open at ${esc(S.map[S.finale.tile].name)}. Beat it by day ${LAST_DAY}.`;
@@ -52,15 +75,15 @@ export function advice(S) {
   if (worn) return `The gate at ${esc(worn.name)} is crowned. Take the splinter out of it, and the Dusk Sovereign weakens.`;
   if (land.length < 3 && S.map.some(t => t.owner === -1 && t.land && !t.gate && W.touches(S, t) && S.gold >= W.claimCost(S, t))) return 'You can afford more land. Tap a region next to yours and claim it.';
   if (S.shadows.some(sh => sh.form < 2 && sh.lv >= evolveLevel(S, sh) && S.ess >= evolveCost(S, sh))) return 'One of your shadows can evolve. Open Shadows.';
-  if (S.day > 2 && Object.values(S.hunter.gear).every(n => !n) && S.gold >= gearCost(0)) return 'You can afford better gear. Open Hunter.';
+  if (S.day > 2 && Object.values(S.hunter.gear).every(n => !n) && S.gold >= gearCost(0)) return 'The smith can improve your gear for gold. Open Hunter and tap a piece.';
   if (passedOver(S).length && skillCost(S) === SKILL_PRICE[0] && S.gold >= SKILL_PRICE[0]) return 'You can afford a skill that you passed over. Open Hunter.'; // once: whoever does not want it is not asked again
   if (!S.raids && S.shadows.some(s => idle(S, s)) && S.map.some(t => t.gate && !t.gate.sent?.length && t.gate.twist !== 'crown' && W.canReach(S, t))) return 'Out of raids, but not of shadows. Tap a gate and send the ones who are resting.';
   if (!S.raids) return 'You are out of raids today. End the day to rest.';
   return null;
 }
 export const badges = S => ({
-  shadows: S.shadows.some(sh => sh.form < 2 && sh.lv >= evolveLevel(S, sh) && S.ess >= evolveCost(S, sh)) || (S.party.length < Math.min(3, S.shadows.filter(s => !guardOf(S, s)).length)),
-  hunter: S.hunter.points > 0 || !!skillDue(S), tech: canStudy(S) || (!S.tech.cur && Object.keys(TECH).some(k => techOpen(S, k))),
+  shadows: !!spare(S) || S.shadows.some(sh => sh.form < 2 && sh.lv >= evolveLevel(S, sh) && S.ess >= evolveCost(S, sh)) || (S.party.length < Math.min(3, S.shadows.filter(s => !guardOf(S, s)).length)),
+  hunter: S.hunter.points > 0 || !!skillDue(S) || !!bare(S), tech: canStudy(S) || (!S.tech.cur && Object.keys(TECH).some(k => techOpen(S, k))),
   guilds: S.rivals.some(r => (r.stance === 'peace' && r.rel >= 30) || (r.stance === 'pact' && r.rel >= 65)),
 });
 
@@ -109,12 +132,16 @@ export function panel(S, sel) {
     acts.push(btn({ ui: 'sheet', type: 'last' }, 'Go up to it', 'gate'));
   } else if (g?.story) {
     const G = GATES[g.story], [word, cls] = danger(S, g.lv, null, G.self || G.trick === 'turn' ? null : SPECIES[g.sp].el);
-    h += `<div class="foe">${pic(storyPic(S, g.story), !!G.self)}<div><h3>${G.boss}</h3><div class="row wrap" style="gap:4px 8px;margin:4px 0">${G.self ? '<span class="small">No element</span>' : elTag(SPECIES[g.sp].el)}<b class="small ${cls}">${word}</b><span class="small mute">Level ${g.lv}, ${RANKS[g.rank]}-rank</span></div><p class="small mute">${g.worn ? `It is still hurt, and starts at ${100 - g.worn}% of its health.` : `This gate never bursts. It waits for you until day ${LAST_DAY}.`}</p></div></div>`;
+    h += `<div class="foe">${pic(storyPic(S, g.story), !!G.self)}<div><h3>${G.boss}</h3><div class="row wrap" style="gap:4px 8px;margin:4px 0">${G.self ? '<span class="small">No element</span>' : elTag(SPECIES[g.sp].el)}<b class="small ${cls}">${word}</b><span class="small mute">Level ${g.lv}, ${RANKS[g.rank]}-rank</span></div><p class="small mute">${g.worn ? `Still hurt, it starts at ${100 - g.worn}% health.` : `It waits for you until day ${LAST_DAY}.`}${W.carried(S, g) ? ' What it carries, nobody else has.' : ''}</p></div></div>`;
     acts.push(btn({ type: 'gate', i: t.i }, S.raids ? 'Go in' : 'No raids left', 'gate', !S.raids));
   } else if (g) {
     const s = SPECIES[g.sp], [word, cls] = g.first ? ['Faint', 'ice'] : danger(S, g.lv, g.twist, s.el), can = W.canReach(S, t), good = beatenBy(s.el), helps = all => all.filter(sh => elOf(sh) === good).sort((a, b) => b.lv - a.lv)[0], by = helps(inParty(S)), rests = by ? null : helps(S.shadows.filter(sh => idle(S, sh)));
-    const crown = g.twist === 'crown', w = mine && W.worth(S, t), cost = w && [['gold', 'gold'], ['ess', 'essence'], ['ins', 'insight']].filter(([k]) => w[k]).map(([k, n]) => `−${w[k]} ${n}`);
-    h += `<div class="foe">${img(g.sp, W.formFor(g.lv))}<div class="facts"><div class="row wrap">${elTag(s.el)}<b class="small ${cls}">${word}</b><span class="small mute">Level ${g.lv}</span></div><p class="small">${ELEMENTS[good].name} beats it.${cost && crown ? ` <span class="bad">${cost.length ? `${cost.join(', ')} a day.` : ''}${t.b?.type === 'yard' ? ' Nobody trains here.' : ''}</span>` : by || rests ? ` ${esc(shadowName(by || rests))} is ${by ? 'with you' : 'resting'}.` : ''}</p>${g.twist ? `<p class="small"><b class="violet">${TWISTS[g.twist].name}.</b> ${twistText(g.twist, g.way)}</p>` : ''}${cost && !crown ? `<p class="small bad">Until it is closed: ${cost.length ? `${list(cost)} a day${t.b?.type === 'yard' ? ', and nobody trains here' : ''}` : 'nobody trains here'}.</p>` : ''}</div></div>`;
+    const crown = g.twist === 'crown', w = mine && W.worth(S, t), yard = t.b?.type === 'yard', own = W.carried(S, g), gift = own && `Carries the <b class="sun">${PIECES[own.id].name}</b>`, beat = `${ELEMENTS[good].name} beats it.`, who = by || rests ? `${esc(shadowName(by || rests))} is ${by ? 'with you' : 'resting'}.` : '';
+    const cost = w && [['gold', 'gold'], ['ess', 'essence'], ['ins', 'insight']].filter(([k]) => w[k]).map(([k, n]) => [w[k], n]), halt = yard ? 'Nobody trains here.' : '', less = !cost?.length ? halt : `${cost.map(([n, k]) => `−${n} ${k}`).join(', ')} a day${yard ? ', no training' : ''}.`;
+    // There is room for five lines, so the more there is to say, the shorter it is said.
+    const p = s => `<p class="small">${s}</p>`, twist = g.twist && p(`<b class="violet">${TWISTS[g.twist].name}.</b> ${twistText(g.twist, g.way)}`), toll = cost && p(`<span class="bad">${[cost.length && `It costs you ${list(cost.map(([n, k]) => `${n} ${k}`))} a day.`, halt].filter(Boolean).join(' ')}</span>`);
+    const facts = twist && cost ? [p(`${own ? `${gift.replace('Carries', 'Has')}.` : beat} <span class="bad">${less}</span>`), twist] : twist || cost ? [p(`${beat} ${own ? `${gift}.` : who}`), twist || toll] : [p(`${beat} ${who}`), own && p(`${gift}, ${own.id in S.hunter.found ? 'better than yours' : PIECES[own.id].slot === 'held' ? 'for a shadow' : `a new ${PIECES[own.id].slot}`}.`)];
+    h += `<div class="foe">${img(g.sp, W.formFor(g.lv))}<div class="facts"><div class="row wrap">${elTag(s.el)}<b class="small ${cls}">${word}</b><span class="small mute">Level ${g.lv}</span></div>${facts.filter(Boolean).join('')}</div></div>`;
     acts.push(btn({ type: 'gate', i: t.i }, !can ? 'Too far to raid' : S.raids ? 'Raid' : 'No raids left', 'gate', !can || !S.raids, can ? '' : 'Claim land beside it'));
     if (crown && can) acts.push(btn({ ui: 'close' }, 'Shadows refuse', '', true));
     else if (can && (g.sent?.length || S.shadows.length > S.party.length)) acts.push(btn({ ui: 'sheet', type: 'send', i: t.i }, g.sent?.length ? `${g.sent.length} sent` : 'Send shadows', g.sent?.length ? 'cold' : '', false, g.sent?.length ? `${Math.round(W.sendOdds(S, t) * 100)}% chance` : ''));
@@ -143,12 +170,17 @@ const canEvolve = (S, sh) => sh.form < 2 && sh.lv >= evolveLevel(S, sh);
 // Where it is stands in words, whatever the badge says, since tapping it may call it away from there.
 function card(S, sh, a, badge = '', on = null) {
   const at = guardOf(S, sh) ? 'On guard' : !on && W.awayAt(S, sh) ? 'Sent out' : '';
-  return `<button class="card" ${on === null ? '' : `aria-pressed="${on}"`} style="--c:${elColor(SPECIES[sh.sp].el)}" data-a='${JSON.stringify(a)}'>${shImg(sh)}<span class="n">${esc(shadowName(sh))}</span><small class="row" style="gap:4px">${dot(SPECIES[sh.sp].el)}Level ${sh.lv}</small>${at ? `<small class="at">${at}</small>` : ''}${badge ? `<span class="badge">${badge}</span>` : canEvolve(S, sh) ? '<span class="badge sunny">Can evolve</span>' : ''}</button>`;
+  return `<button class="card" ${on === null ? '' : `aria-pressed="${on}"`} style="--c:${elColor(SPECIES[sh.sp].el)}" data-a='${JSON.stringify(a)}'>${shImg(sh)}${beside(sh)}${called(sh)}<small class="row" style="gap:4px">${dot(SPECIES[sh.sp].el)}Level ${sh.lv}</small>${at ? `<small class="at">${at}</small>` : ''}${badge ? `<span class="badge">${badge}</span>` : canEvolve(S, sh) ? '<span class="badge sunny">Can evolve</span>' : ''}</button>`;
 }
+// A shadow where you decide about it: what it looks like, what it is made of, and how far along it is.
+export const shown = (sh, more = '') => `${shImg(sh)}${beside(sh)}${called(sh)}<small>${elTag(SPECIES[sh.sp].el)}</small><small>Level ${sh.lv}</small>${stars(sh.mettle)}${more}`;
+const facing = (sh, more) => `<div class="card" style="--c:${elColor(SPECIES[sh.sp].el)}">${shown(sh, more)}</div>`;
+const HELD = Object.keys(PIECES).filter(id => PIECES[id].slot === 'held');
 export function shadowsView(S) {
   const party = S.party.map(id => S.shadows.find(s => s.id === id)), rest = S.shadows.filter(s => !S.party.includes(s.id)).sort((a, b) => b.lv - a.lv);
-  return `<main><div class="row spread"><h2>Your party</h2><span class="small mute">First in line leads</span></div><div class="party">${[0, 1, 2].map(k => party[k] ? card(S, party[k], { ui: 'sheet', type: 'shadow', id: party[k].id }) : '<div class="card empty small">Empty place</div>').join('')}</div>
+  return `<main><div class="row spread"><h2>Your party</h2><span class="small mute">The first one stands in front</span></div><div class="party">${[0, 1, 2].map(k => party[k] ? card(S, party[k], { ui: 'sheet', type: 'shadow', id: party[k].id }) : '<div class="card empty small">Empty place</div>').join('')}</div>
   <div class="row spread"><h2>Resting</h2><span class="small mute">${S.shadows.length} of ${cap(S)} shadows</span></div>${rest.length ? `<div class="grid">${rest.map(sh => card(S, sh, { ui: 'sheet', type: 'shadow', id: sh.id })).join('')}</div>` : `<p class="mute">${S.shadows.length ? 'Everyone is in the party. Beat a gate boss to raise another.' : 'No shadows yet. Raid a gate, beat its boss, and tell it to get up.'}</p>`}
+  <div class="row spread"><h2>What they can carry</h2><span class="small mute">${HELD.filter(id => id in S.hunter.found).length} of ${HELD.length} found</span></div><div class="things">${HELD.map(id => { const has = S.shadows.find(s => s.holds === id), own = id in S.hunter.found; return `<button class="card${own ? '' : ' dark'}" aria-label="${PIECES[id].name}${has ? `, with ${esc(shadowName(has))}` : own ? ', nobody has it' : ', not found yet'}" data-a='{"ui":"sheet","type":"thing","id":"${id}"}'>${pic(`gear-${id}`)}${has ? `<span class="with">${shImg(has)}</span>` : own && spare(S) ? '<i class="free"></i>' : ''}</button>`; }).join('')}</div>
   <h2>Element wheel</h2><div class="stack small">${WHEEL.map(e => `<div class="row">${elTag(e)}<span class="mute">beats</span>${elTag(beats(e))}</div>`).join('')}</div></main>`;
 }
 const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
@@ -156,14 +188,15 @@ const record = ({ deeds: d = {} }) => [d.at && `Raised on day ${d.day} at ${d.at
 function shadowSheet(S, id) {
   const sh = S.shadows.find(s => s.id === id);
   if (!sh) return null;
-  const sp = SPECIES[sh.sp], st = shadowStats(S, sh), inP = S.party.includes(id), lead = S.party[0] === id, g = guardOf(S, sh), away = W.awayAt(S, sh), ev = canEvolve(S, sh), star = TEMPER_COST[sh.mettle - 1];
-  return `<div class="portrait">${place(sp.el)}${shImg(sh)}${close}<div class="who"><div class="row spread"><h2>${esc(shadowName(sh))}</h2>${btn({ ui: 'sheet', type: 'name', id }, sh.name ? 'Rename' : 'Name it', 'plain line')}</div><div class="row" style="gap:12px"><span class="n">Level ${sh.lv}</span>${elTag(sp.el)}${stars(sh.mettle)}</div>${bar(sh.xp, xpNeed(sh.lv), 'var(--sun)')}</div></div>
+  const sp = SPECIES[sh.sp], st = shadowStats(S, sh), inP = S.party.includes(id), lead = S.party[0] === id, g = guardOf(S, sh), away = W.awayAt(S, sh), ev = canEvolve(S, sh), star = TEMPER_COST[sh.mettle - 1], any = HELD.some(k => k in S.hunter.found), hand = { ui: 'sheet', type: 'hand', id };
+  return `<div class="portrait">${place(sp.el)}${shImg(sh)}${beside(sh)}${close}<div class="who"><div class="row spread"><h2>${esc(shadowName(sh))}</h2>${btn({ ui: 'sheet', type: 'name', id }, sh.name ? 'Rename' : 'Name it', 'plain line')}</div><div class="row" style="gap:12px"><span class="n">Level ${sh.lv}</span>${elTag(sp.el)}${stars(sh.mettle)}</div>${bar(sh.xp, xpNeed(sh.lv), 'var(--sun)')}</div></div>
   <p class="small mute">${sh.name ? `${kindName(sh)}. ` : ''}${sp.lore}${g ? ` Guarding ${esc(g.name)}.` : away ? ` Sent to the gate at ${esc(away.name)}.` : ''}</p>
   ${record(sh) ? `<p class="small">${esc(record(sh))}</p>` : ''}
-  ${kv({ Health: st.hp, Attack: Math.round(st.atk), Defence: Math.round(st.def), Speed: Math.round(st.spd) })}
+  ${sh.holds ? `<button class="item take" data-a='${JSON.stringify(hand)}'>${piece(sh.holds, rankNow(S, sh.holds))}<span class="ice">Change</span></button>${inP ? '' : '<p class="small mute">With this it counts for a fifth more when it is sent out or on guard.</p>'}` : any ? btn(hand, 'Give it something to carry', spare(S) ? 'cold' : '') : ''}
+  ${kv({ Health: st.hp, Attack: `${Math.round(st.atk)}${sh.holds === 'sword' ? ` <i class="sun">+${PIECES.sword.v[rankNow(S, 'sword')]}%</i>` : ''}`, Defence: Math.round(st.def), Speed: Math.round(st.spd) })}
   <div class="stack small" style="gap:5px">${movesOf(shadowUnit(S, sh)).filter(m => m.id !== 'guard').map(m => `<div><b>${m.name}</b> <span class="mute">${m.locked ? 'Unlocked by the first evolution. ' : ''}${m.text}.</span></div>`).join('')}</div>
   ${sh.form < 2 ? btn({ type: 'evolve', id }, `Evolve into ${sp.names[sh.form + 1]}`, 'go', !ev || S.ess < evolveCost(S, sh), sh.lv < evolveLevel(S, sh) ? `Needs level ${evolveLevel(S, sh)}` : `${evolveCost(S, sh)} of your ${S.ess} essence`) : '<p class="small ice">In its final form.</p>'}
-  <div class="row">${btn({ type: 'party', id }, inP ? 'Take out of party' : 'Add to party', inP ? '' : 'cold', !inP && S.party.length >= 3, !inP && S.party.length >= 3 ? 'Party is full' : '')}${inP && !lead ? btn({ type: 'lead', id }, 'Make leader') : ''}</div>
+  <div class="row">${btn({ type: 'party', id }, inP ? 'Take out of party' : 'Add to party', inP ? '' : 'cold', !inP && S.party.length >= 3, !inP && S.party.length >= 3 ? 'Party is full' : '')}${inP && !lead ? btn({ type: 'lead', id }, 'Put in front') : ''}</div>
   <div class="row">${btn({ type: 'train', id }, 'Train', '', S.ess < trainCost(sh) || sh.lv >= S.hunter.lv + 3, sh.lv >= S.hunter.lv + 3 ? 'Level up yourself first' : `+1 level, ${trainCost(sh)} essence`)}${btn({ type: 'temper', id }, star ? 'Add a star' : 'Five stars', '', !star || S.ess < star, star ? `+5% to everything, ${star} essence` : 'As strong as it gets')}</div>
   ${btn({ ui: 'sheet', type: 'release', id }, 'Release', 'plain', false, `It fades and leaves ${releaseGain(sh)} essence`)}`;
 }
@@ -172,15 +205,19 @@ function shadowSheet(S, id) {
 
 const skillChoice = due => `${Object.keys(SKILLS).filter(k => SKILLS[k].rank === due).map(k => btn({ type: 'skill', id: k }, SKILLS[k].name, 'cold', false, `${SKILLS[k].text} ${SKILLS[k].cost} mana.`)).join('')}<small class="mute">You keep it for the whole campaign. The other one can be learned later, for gold.</small>`;
 const heroTop = (S, title, under) => `<div class="portrait">${place('storm')}${heroImg(S)}${close}<div class="who"><h2>${title}</h2>${under}</div></div>`;
+const MINE = Object.keys(PIECES).filter(id => PIECES[id].slot !== 'held');
 export function hunterView(S) {
   const h = S.hunter, st = hunterStats(S), rank = rankOf(h.lv), due = skillDue(S), missed = passedOver(S), fee = skillCost(S);
   const effect = { str: `Attack ${Math.round(st.atk)}`, vit: `Health ${st.hp}, defence ${Math.round(st.def)}`, agi: `Critical ${Math.round(critChance(S) * 100)}%, speed ${Math.round(st.spd)}`, wil: `Mana ${manaMax(S)}, shadows +${Math.round(h.wil * 0.6)}% attack` };
   return `<main><div class="portrait">${place('storm')}${heroImg(S)}<div class="who"><h2>${RANKS[rank]}-rank hunter</h2><div class="row spread"><span class="n">Level ${h.lv}</span><small>${rank < 5 ? `${RANKS[rank + 1]}-rank at level ${[8, 16, 24, 32, 40][rank]}` : 'Highest rank'}</small></div>${bar(h.xp, xpNeed(h.lv), 'var(--sun)')}</div></div>
   ${due ? `<section class="stack"><h2>Choose a skill</h2>${skillChoice(due)}</section>` : ''}
+  <div class="row spread"><h2>Gear</h2><span class="small mute">${MINE.filter(id => id in h.found).length} of ${MINE.length} found</span></div><div class="places">${Object.keys(GEAR).map(k => {
+    const id = h.worn[k], own = MINE.filter(p => PIECES[p].slot === k && p in h.found).length, all = Math.round((gearUp(S, k) - 1) * 100);
+    return `<button class="card${id ? '' : ' empty'}" data-a='{"ui":"sheet","type":"gearall","slot":"${k}"}'>${id ? `${pic(`gear-${id}`)}<span class="n">${PIECES[id].name}</span><small>${PIECES[id].short}</small><small class="sun">${RANKS[rankNow(S, id)]}-rank${all ? `, +${all}%` : ''}</small>` : `<span class="n">${own ? `Choose a ${k}` : GEAR[k].old}</span><small>${own ? `You have ${own}` : 'Beasts carry better ones'}</small>${all ? `<small class="sun">+${all}% from the smith</small>` : ''}`}</button>`;
+  }).join('')}</div>
   <div class="row spread"><h2>Stats</h2><span class="${h.points ? 'sun' : 'mute'}">${plural(h.points, 'point')} to spend</span></div>
   ${Object.entries(STATS).map(([k, s]) => `<div class="item stat"><div><h3>${s.name}</h3><small class="mute">${s.text}</small><br><small class="ice">${effect[k]}</small></div><span class="n">${h[k]}</span>${btn({ type: 'stat', k }, '+', h.points ? 'go' : '', !h.points).replace('<button', `<button aria-label="Add a point to ${s.name}"`)}</div>`).join('')}
   ${btn({ type: 'absorb' }, 'Take in essence', '', S.ess < absorbCost(h.fed), `1 stat point for ${absorbCost(h.fed)} of your ${S.ess} essence`)}
-  <h2>Gear</h2>${Object.entries(GEAR).map(([k, g]) => { const n = h.gear[k], cost = gearCost(n), can = S.gold >= cost; return `<div class="item stat gear"><div><h3>${g.tiers[Math.min(4, Math.floor(n / 4))]}</h3><small class="mute">${g.text}</small><br><small class="ice">${g.name} ${n}, +${Math.round((gearUp(S, k) - 1) * 100)}%</small></div>${btn({ type: 'gear', k }, `${icon('gold')} ${cost}`, can ? 'go' : '', !can, `+${g.per}%`).replace('<button', `<button aria-label="Improve ${g.name} for ${cost} gold"`)}</div>`; }).join('')}
   <h2>Skills</h2>${h.skills.map(k => `<div class="item"><div class="row spread"><h3>${SKILLS[k].name}</h3><span class="ice small">${SKILLS[k].cost} mana</span></div><small class="mute">${SKILLS[k].text}</small></div>`).join('')}<small class="mute">You can use one skill each round without losing your turn. A new choice comes with each rank.</small>
   ${missed.length ? `<h2>Skills you passed over</h2>${missed.map(k => `<div class="item stat gear"><div><h3>${SKILLS[k].name}</h3><small class="mute">${SKILLS[k].text} ${SKILLS[k].cost} mana.</small></div>${btn({ type: 'learn', id: k }, `${icon('gold')} ${fee}`, S.gold >= fee ? 'go' : '', S.gold < fee).replace('<button', `<button aria-label="Learn ${SKILLS[k].name} for ${fee} gold"`)}</div>`).join('')}<small class="mute">Each one you learn makes the next one dearer.</small>` : ''}</main>`;
 }
@@ -226,12 +263,42 @@ function rankLine(S) {
   ][skillDue(S) - 1];
 }
 const close = `<button class="plain" data-a='{"ui":"close"}' aria-label="Close">${icon('x')}</button>`;
+// A thing by itself: large, in front of a place, with its name below it.
+const alone = (id, under, where = 'hall', out = close) => `<div class="portrait alone">${place(where)}${pic(`gear-${id}`)}${out}<div class="who"><h2>${PIECES[id].name}</h2>${under}</div></div>`;
 const SHEETS = {
+  // One of your three places: what you use there, what the smith adds to it, and everything else there is. What you have not found yet is a dark shape beside whoever carries it.
+  gearall(S, o) {
+    const k = o.slot, g = GEAR[k], h = S.hunter, id = h.worn[k], all = MINE.filter(p => PIECES[p].slot === k), mine = all.filter(p => p in h.found && p !== id), rest = all.filter(p => !(p in h.found)), cost = gearCost(h.gear[k]), can = S.gold >= cost;
+    const sum = Math.round((gearUp(S, k) - 1) * 100), paid = h.gear[k] * g.per, smith = `${paid ? `${paid === sum ? 'All of it' : `${paid}%`} comes from the smith and` : 'What the smith adds'} stays, whatever you use.`;
+    return `${id ? `${alone(id, `<small class="sun">${sortOf(id, rankNow(S, id))}</small>`)}<div><p>${does(id, rankNow(S, id))}</p><p class="dry">${PIECES[id].dry}</p></div>` : `<header><h2>${g.old}</h2>${close}</header><p>It does nothing special. ${mine.length ? 'You have better.' : 'Beasts carry better ones, and a door shows what is behind it.'}</p>`}
+    <div class="item stat smith"><h3>${g.up[0].toUpperCase() + g.up.slice(1)} +${sum}%</h3>${btn({ type: 'gear', k }, 'Improve', can ? 'go' : '', !can, `+${g.per}% for ${cost} gold`)}<small class="mute">${id ? `${g.text} ` : ''}${smith}</small></div>
+    ${mine.length ? `<h3>${id ? 'You also have' : 'Yours'}</h3>${mine.map(p => `<div class="item have">${piece(p, rankNow(S, p))}${btn({ type: 'wear', id: p }, 'Use it')}</div>`).join('')}` : ''}
+    ${rest.length ? `<h3>Still out there</h3><div class="rest">${rest.map(p => { const P = PIECES[p], sp = SPECIES[P.by]; return `<div class="piece dark">${pic(`gear-${p}`)}<div>${sp ? `<b>${P.name}</b><small>${P.short}</small><small class="mute">${sp.names[0]} and its kind carry it.</small>` : '<b>Something nobody else has</b><small class="mute">Whoever carries it has a gate to themselves.</small>'}</div>${sp ? img(P.by, 0) : ''}</div>`; }).join('')}</div>` : '<p class="small ice">You have all of them.</p>'}`;
+  },
+  // What a shadow carries. You see what there is, and who has it now.
+  hand(S, o) {
+    const sh = S.shadows.find(s => s.id === o.id), all = HELD.filter(k => k in S.hunter.found);
+    return sh && all.length ? `<header><h2>What should ${esc(shadowName(sh))} carry?</h2>${close}</header>${all.map(k => { const has = S.shadows.find(s => s.holds === k), own = has === sh; const it = piece(k, rankNow(S, k), { more: has && !own ? `<small class="mute">With ${esc(shadowName(has))} now</small>` : '' }); return own ? `<div class="item have on">${it}${btn({ type: 'give', id: k, to: null }, 'Take it back')}</div>` : `<button class="item take" data-a='${JSON.stringify({ type: 'give', id: k, to: sh.id })}'>${it}<span class="ice">Give it this</span></button>`; }).join('')}` : null;
+  },
+  // One of the ten things for shadows.
+  thing(S, o) {
+    const { id } = o, P = PIECES[id], el = P.orb || P.arm, has = S.shadows.find(s => s.holds === id), rest = S.shadows.filter(s => s !== has).sort((a, b) => S.party.includes(b.id) - S.party.includes(a.id) || b.lv - a.lv);
+    if (!(id in S.hunter.found)) return `${alone(id, `<small class="sun">${P.short}</small>`, el).replace('alone', 'alone shut')}<p>${P.orb ? `${ELEMENTS[el].name} elites often carry it. A door shows it before you go in.` : `Some ${ELEMENTS[el].name} bosses carry it. The map says so before you go in.`}</p>`;
+    return `${alone(id, `<small class="sun">${sortOf(id, rankNow(S, id))}</small>`, el)}<div><p>${does(id, rankNow(S, id))}</p><p class="dry">${P.dry}</p></div><p class="small mute">Sent out or on guard, whoever carries it counts for a fifth more.</p>${has ? `<div class="row spread keeps"><span>${esc(shadowName(has))} carries it.</span>${btn({ type: 'give', id, to: null }, 'Take it back', 'line')}</div>` : ''}${rest.length ? `<h3>${has ? 'Give it to somebody else' : 'Who gets it?'}</h3><div class="hands">${rest.map(sh => hands(sh, { type: 'give', id, to: sh.id })).join('')}</div>` : ''}`;
+  },
+  // What came to you while you were not looking: from shadows you sent, or from before beasts carried anything.
+  waiting(S) {
+    const w = S.waiting; if (!w) return null; const id = w.ids[0], big = S.map.find(t => t.gate && W.canReach(S, t) && PIECES[W.carried(S, t.gate)?.id]?.arm);
+    if (w.how !== 'pockets') return `${alone(id, `<small class="sun">${sortOf(id, rankNow(S, id))}</small>`, 'hall', '')}<p class="small mute">The shadows you sent found this and brought it to you.</p><div><p>${does(id, rankNow(S, id))}</p><p class="dry">${PIECES[id].dry}</p></div>${offer(S, id, S.party, { type: 'unpack' })}`;
+    const on = putOn(S), yours = w.ids.filter(id => on[PIECES[id].slot] === id), paid = Object.keys(GEAR).filter(k => S.hunter.gear[k]), blade = Object.keys(S.hunter.found).some(id => PIECES[id].slot === 'blade');
+    return `<div class="long"><header><h2>It turns out they had pockets</h2></header><p>Your shadows went back through the gates you closed and turned everything over. They found a coat and a banner${w.ids.length > GIFT.length ? ', and the bosses of the story left you something, too' : ''}.</p>${w.ids.map(id => piece(id, rankNow(S, id))).join('')}
+    <p>From now on, a door shows what the beast behind it carries: gold, essence, insight or gear. Beat it, and it is yours to keep.${blade ? '' : ' You still have your old dagger. The next gate has a better one.'}${big ? ` And the boss at ${esc(big.name)} has something far too big for you. One of your shadows will want it.` : ''}</p>${yours.length < w.ids.length ? `<p>You use one of each kind${yours.length ? `, for now ${list(yours.map(the))}. The rest is` : '. These are'} on your Hunter page.</p>` : ''}${paid.length ? `<p>What you paid the smith for stays, whatever you use: ${list(paid.map(k => `${GEAR[k].up} +${GEAR[k].per * S.hunter.gear[k]}%`))}.</p>` : ''}<div class="stay">${btn({ type: 'unpack' }, yours.length > 1 ? 'Put them on' : yours.length ? 'Put it on' : 'Go on', 'go')}</div></div>`;
+  },
   name(S, o) { const sh = S.shadows.find(s => s.id === o.id); return sh && `<header><h2>${sh.name ? 'A new name' : `Name this ${kindName(sh)}`}</h2>${close}</header>${nameField('What will you call it?', sh.name || '')}<div class="row">${btn({ type: 'name', id: sh.id, field: 'name' }, 'Save name', 'go')}${sh.name ? btn({ type: 'name', id: sh.id }, `Back to ${kindName(sh)}`) : ''}</div>`; },
   rank: S => skillDue(S) ? `${heroTop(S, `${RANKS[rankOf(S.hunter.lv)]}-rank hunter`, `<p class="small">${rankLine(S)} Choose a skill.</p>`)}${skillChoice(skillDue(S))}` : null,
   shadow: (S, o) => shadowSheet(S, o.id),
-  release(S, o) { const sh = S.shadows.find(s => s.id === o.id); return sh && `<header><h2>Release ${esc(shadowName(sh))}?</h2>${close}</header><p>It fades for good and leaves ${releaseGain(sh)} essence.${sh.name ? ` There is only one ${esc(sh.name)}.` : ''}</p>${sh.name && record(sh) ? `<p class="small mute">${esc(record(sh))}</p>` : ''}<div class="row">${btn(S.raid ? { ui: 'close' } : { ui: 'sheet', type: 'shadow', id: o.id }, 'Keep it')}${btn({ type: 'release', id: o.id }, 'Release', 'gate')}</div>`; },
-  leave: S => S.raid?.phase === 'bind' ? `<header><h2>Let it go?</h2>${close}</header><p>This shadow will be gone for good.${S.raid.bind.name || S.raid.bind.up ? '' : ` You have ${plural(S.raid.bind.tries, 'try').replace('trys', 'tries')} left.`}</p><div class="row">${btn({ ui: 'close' }, S.raid.bind.name || S.raid.bind.up ? 'Not yet' : 'Keep trying', 'go')}${btn({ type: 'leave' }, 'Let it go', 'gate')}</div>` : null,
+  release(S, o) { const sh = S.shadows.find(s => s.id === o.id), up = S.raid?.bind?.up && S.raid.bind; return sh && `<header><h2>Release ${esc(shadowName(sh))}?</h2>${close}</header><div class="trade">${facing(sh, up ? '<span class="badge sunny">Goes</span>' : '')}${up ? facing(up, '<span class="badge">Stays</span>') : ''}</div><p>It fades for good and leaves ${releaseGain(sh)} essence.${sh.name ? ` There is only one ${esc(sh.name)}.` : ''}${sh.holds ? ` The ${PIECES[sh.holds].name} stays with you.` : ''}</p>${sh.name && record(sh) ? `<p class="small mute">${esc(record(sh))}</p>` : ''}<div class="row">${btn(S.raid ? { ui: 'close' } : { ui: 'sheet', type: 'shadow', id: o.id }, 'Keep it')}${btn({ type: 'release', id: o.id }, 'Release', 'gate')}</div>`; },
+  leave: S => S.raid?.phase === 'bind' ? `<header><h2>Let ${S.raid.bind.up ? SPECIES[S.raid.bind.sp].names[S.raid.bind.form] : 'it'} go?</h2>${close}</header><div class="trade">${facing(S.raid.bind, '')}</div><p>This shadow will be gone for good.${S.raid.bind.name || S.raid.bind.up ? '' : ` You have ${plural(S.raid.bind.tries, 'try').replace('trys', 'tries')} left.`}</p><div class="row">${btn({ ui: 'close' }, S.raid.bind.name || S.raid.bind.up ? 'Not yet' : 'Keep trying', 'go')}${btn({ type: 'leave' }, 'Let it go', 'gate')}</div>` : null,
   war(S, o) { const r = W.rivalOf(S, o.r); return `<header><h2>Go to war with ${GUILDS[r.key].name}?</h2>${close}</header><p>You can attack their regions that touch yours, and they will march on you. Their strength is ${Math.round(r.power)}.${r.stance === 'peace' ? '' : ' Breaking your word costs 15 trust with everyone else.'}</p><div class="row">${btn({ ui: 'close' }, 'Not now')}${btn({ type: 'war', r: o.r }, 'Declare war', 'gate')}</div>`; },
   build(S, o) {
     const t = S.map[o.i];
@@ -264,14 +331,14 @@ const SHEETS = {
   send(S, o) {
     const t = S.map[o.i];
     if (!t.gate) return null;
-    const L = W.sendLoot(t), there = t.gate.sent || [], odds = Math.round(W.sendOdds(S, t) * 100), free = S.shadows.filter(s => !S.party.includes(s.id)).sort((a, b) => W.sendAdds(S, t, b) - W.sendAdds(S, t, a));
-    return `<header><div><h2>Send shadows to ${esc(t.name)}</h2><small class="mute">Up to three go tonight and are back by morning. If they close the gate they bring ${L.gold} gold and ${L.ess} essence, but no new shadow.</small></div>${close}</header>
+    const L = W.sendLoot(t), own = W.carried(S, t.gate), there = t.gate.sent || [], odds = Math.round(W.sendOdds(S, t) * 100), free = S.shadows.filter(s => !S.party.includes(s.id)).sort((a, b) => W.sendAdds(S, t, b) - W.sendAdds(S, t, a));
+    return `<header><div><h2>Send shadows to ${esc(t.name)}</h2><small class="mute">Up to three go tonight and are back by morning. If they close the gate they bring ${own ? `${L.gold} gold, ${L.ess} essence and ${the(own.id)}` : `${L.gold} gold and ${L.ess} essence`}, but no new shadow.</small></div>${close}</header>
     <div class="odds"><b class="n ${!there.length ? 'mute' : odds >= 70 ? 'ice' : odds >= 40 ? 'sun' : 'bad'}">${odds}%</b><div>${bar(odds, 100, hpCol(odds / 100))}<small>${there.length ? 'chance to close it. If they fail, they come home and the gate stays.' : 'Tap the ones to send. Each adds its share.'}</small></div></div>
     <div class="grid">${free.map(sh => card(S, sh, { type: 'send', i: t.i, id: sh.id }, `+${Math.round(W.sendAdds(S, t, sh) * 100)}%`, there.includes(sh.id))).join('')}</div>${btn({ ui: 'close' }, 'Done', 'go')}`;
   },
   report(S) {
     const R = S.report;
-    return `<header><h2>Day ${R.day}</h2></header><p class="small mute">Overnight: ${R.got.gold} gold, ${R.got.ess} essence, ${R.got.ins} insight.</p><div class="news">${R.news.map(n => `<p class="${{ bad: 'bad', war: 'bad', dread: 'sun', good: 'ice', crown: 'violet' }[n.k] || ''}">${icon({ bad: 'x', war: 'raid', dread: 'dread', good: 'tick', gate: 'dread', crown: 'crown' }[n.k] || 'tick')}<span>${esc(n.s)}</span></p>`).join('') || '<p><span></span><span>A quiet night.</span></p>'}</div>${R.say ? `<div class="whisper"><div class="face">${face(S, 'shade')}</div><p><b class="by shade">${esc(nameOf(S, 'shade'))}</b> <span>${esc(R.say)}</span></p></div>` : ''}${btn({ type: 'closeReport' }, 'Begin the day', 'go')}`;
+    return `<header><h2>Day ${R.day}</h2></header><p class="small mute">Overnight: ${R.got.gold} gold, ${R.got.ess} essence, ${R.got.ins} insight.</p><div class="news">${R.news.map(n => `<p class="${{ bad: 'bad', war: 'bad', dread: 'sun', good: 'ice', crown: 'violet' }[n.k] || ''}${PIECES[n.piece] ? ' brought' : ''}">${icon({ bad: 'x', war: 'raid', dread: 'dread', good: 'tick', gate: 'dread', crown: 'crown' }[n.k] || 'tick')}<span>${esc(n.s).replace(/[EDCBAS]-rank/g, '<b class="whole">$&</b>')}</span>${PIECES[n.piece] ? pic(`gear-${n.piece}`) : ''}</p>`).join('') || '<p><span></span><span>A quiet night.</span></p>'}</div>${R.say ? `<div class="whisper"><div class="face">${face(S, 'shade')}</div><p><b class="by shade">${esc(nameOf(S, 'shade'))}</b> <span>${esc(R.say)}</span></p></div>` : ''}${btn({ type: 'closeReport' }, 'Begin the day', 'go')}`;
   },
   menu(S, o, env) {
     return `<header><h2>Menu</h2>${close}</header>${env.unsaved ? '<p class="small bad">This browser is not saving the game. Copy a save code before you leave, and load it when you come back.</p>' : `<p class="small mute">The game saves after every tap. ${offlineText(env)}</p>`}${btn({ ui: 'sheet', type: 'story' }, STORY(S))}${btn({ ui: 'sheet', type: 'help' }, 'How to play')}${btn({ ui: 'sound' }, soundOn() ? 'Turn sound off' : 'Turn sound on')}${btn({ ui: 'sheet', type: 'code' }, 'Save code', '', false, 'Copy your campaign to another device')}${btn({ ui: 'title' }, 'Title screen')}`;
@@ -286,12 +353,14 @@ const SHEETS = {
     <p><b class="sun">Gates.</b> The number beside a gate is the days until it bursts. A burst wrecks the region and raises Dread, and Dread makes the Sovereign stronger. A gate too far away to raid does you no harm. While a gate stands on your own land, that region gives you nothing. A violet frame means the gate has a twist: tap it to see which. A crown over a gate, from day ${CROWN.from} on, means a hard fight that nobody can have for you, and it makes the last one easier.</p>
     <p><b class="sun">Fights.</b> The enemy shows its next move. Guard against heavy blows, or swap in a shadow that resists it. Whoever is stunned loses a turn, but you can still swap or use a skill. If you fall yourself, the raid ends.</p>
     <p><b class="sun">Elements.</b> Flame beats Thorn, Thorn beats Stone, Stone beats Storm, Storm beats Tide, Tide beats Flame.</p>
+    <p><b class="sun">Gear.</b> Beasts carry it, and a door shows what. A blade works when you hit something yourself: with a skill, or when you stand in front. A coat looks after whoever is in front, a banner mostly after your shadows. You use one of each, and change them on the Hunter page between raids.</p>
+    <p><b class="sun">Things for your shadows.</b> Elites are tougher, and carry twice as much or an orb. Some bosses carry weapons. You choose who gets what, and each shadow carries one. A glint beside a gate on the map means that its boss carries something you can use.</p>
     <p><b class="sun">Staggering.</b> The small gold marks beside a big foe are its balance. A hit with the element that beats it puts one out, and so does guarding against its heavy blow. When none are left it staggers and loses its next move. Until it has found its feet, everything lands half again as hard: if it says off balance, it hits back, but it still takes more. A boss that falls like that is easier to raise.</p>
     <p><b class="sun">The story.</b> People come to your hall in the mornings. A gate of the story has a gold mark on the map. It never bursts and the story waits with it. Its boss stays hurt from one try to the next.</p>
     <p><b class="sun">Shadows.</b> Beat a boss and you get three tries to raise its shadow. Shadows evolve at levels ${EVOLVE_LEVEL[0]} and ${EVOLVE_LEVEL[1]}. A kind you never raised before is worth a stat point.</p>
-    <p><b class="sun">The rest of your army.</b> Shadows outside your party can guard a region, or be sent to close a gate while you sleep.</p>
-    <p><b class="sun">Spending.</b> Gold buys land, buildings, gear, gifts for the other guilds, and skills that you passed over. Essence trains shadows, evolves them, adds stars, or goes into you as stat points.</p>
-    <p><b class="sun">Losing a raid</b> costs that raid and half the loot. Nothing else.</p></div>`,
+    <p><b class="sun">The rest of your army.</b> Shadows outside your party can guard a region, or be sent to close a gate while you sleep. Sent out or on guard, whoever carries something counts for a fifth more.</p>
+    <p><b class="sun">Spending.</b> Gold buys land, buildings, the smith's work, gifts for the other guilds, and skills that you passed over. Essence trains shadows, evolves them, adds stars, or goes into you as stat points.</p>
+    <p><b class="sun">Losing a raid</b> costs that raid and half the loot. Gear that you found stays yours.</p></div>`,
 };
 export function sheet(S, o, env) {
   const body = SHEETS[o.type](S, o, env);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, encodeSave, decodeSave, validSave, score } from '../js/game.js';
 import { SCENES, ENDINGS, GATES } from '../js/script.js';
-import { SPECIES } from '../js/data.js';
+import { SPECIES, GEAR } from '../js/data.js';
 import { muster } from '../js/raid.js';
 import * as W from '../js/world.js';
 import * as Y from '../js/story.js';
@@ -105,7 +105,7 @@ test('a decision gives exactly what its button says', () => {
     const S = newGame(3); Object.assign(S, { day: s.day || 40, gold: 500, ess: 500 }); const near = S.map.find(t => t.gate?.first); near.gate.first = false; S.story.did = { named: true }; S.story.done = SCENES.slice(0, SCENES.indexOf(s)).map(x => x.id); Y.begin(S, s.id); while (S.story.at && !Y.view(S).pick) ok(S, Y.view(S).ask ? { type: 'call', s: null } : { type: 'skip' }); if (!S.story.at) break; const o = Y.view(S).pick[k]; if (!o) break;
     const now = () => ({ gold: S.gold, essence: S.ess, Will: S.hunter.wil, Strength: S.hunter.str, 'stat points': S.hunter.points, Blade: S.hunter.gear.blade, days: near.gate.days, raids: S.raids, trust: S.rivals.map(r => r.rel) }), was = now(), said = o.note; ok(S, { type: 'choose', k }); const is = now();
     for (const key of ['gold', 'essence', 'Will', 'Strength', 'stat points']) { const m = new RegExp(`([+−])(\\d+) ${key}`).exec(said); assert.equal(is[key] - was[key], m ? (m[1] === '+' ? 1 : -1) * +m[2] : 0, `${s.id}, ${o.label}: ${said}`); }
-    const open = /gates in reach burst (\d+) days later/i.exec(said), more = /\+(\d) raid/.exec(said); assert.deepEqual([is.days - was.days, is.raids - was.raids], [open ? +open[1] : 0, more ? +more[1] : 0], said); const blade = /Blade improves by (\d)/.exec(said); assert.equal(is.Blade - was.Blade, blade ? +blade[1] : 0, said); const trust = /\+(\d+) trust with every guild/.exec(said); is.trust.forEach((n, i) => assert.ok(Math.abs(n - was.trust[i] - (trust ? +trust[1] : 0)) < 0.01, said));
+    const open = /gates in reach burst (\d+) days later/i.exec(said), more = /\+(\d) raid/.exec(said); assert.deepEqual([is.days - was.days, is.raids - was.raids], [open ? +open[1] : 0, more ? +more[1] : 0], said); const blade = /\+(\d+)% to your attack/.exec(said); assert.equal((is.Blade - was.Blade) * GEAR.blade.per, blade ? +blade[1] : 0, said); const trust = /\+(\d+) trust with every guild/.exec(said); is.trust.forEach((n, i) => assert.ok(Math.abs(n - was.trust[i] - (trust ? +trust[1] : 0)) < 0.01, said));
     assert.ok(said.length > 3 && !/undefined|NaN/.test(said), `${s.id}, ${o.label} says nothing about what it does`);
   }
 });

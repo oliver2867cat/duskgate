@@ -69,7 +69,7 @@ export const DOORS = {
     angler: [`There's one small light behind the last door. You'd like to go and look.`, `Behind the last door it's dark, except for one thing that wants to be looked at.`],
     serpent: [`Something goes past behind the last door, and goes on going past.`, `Water runs out under the last door. Something long is turning round in it.`],
   },
-  first: [`The gate shuts behind you.`, `The last door. Something large is breathing behind it.`],
+  first: [`The gate shuts behind you. Beat a beast, and you take what it carries.`, `The last door. Something large is breathing behind it.`],
   siege: [`The wall is low in two places, and there's somebody at each.`, `The last door. Somebody on the other side is giving orders.`],
   field: [`They have come over the border in two lines.`, `The first line breaks. Behind it, somebody is still giving orders.`],
   final: {
@@ -78,6 +78,18 @@ export const DOORS = {
     rope: known => known ? `Two short and one long, the way Ebbe rang it. Behind the last door, somebody lifts their head.` : `You ring it. Behind the last door, somebody lifts their head.`,
     bag: known => known ? `You put Corrie's bag on without thinking. Behind the last door, somebody is sitting very still.` : `You put the bag on without thinking. Behind the last door, somebody is sitting very still.`,
   },
+};
+
+// What is said when something turns up: the very first time, for what a beast had, for what a boss had when its shadow has got up and when that is gone for good,
+// for the bosses of the story, for your own shadow, and when it is something of yours, only better.
+export const DROPS = {
+  first: `Something rings on the floor where it stood.`,
+  beast: [`It lets go of this last.`, `It won't be needing this.`, `It was keeping this under itself the whole time.`, `It wasn't guarding the door. It was guarding this.`],
+  up: [`It gets up, bends down, and holds this out to you.`, `The first thing it does is hand you this.`],
+  gone: `It is gone. This isn't.`,
+  tale: `It has been keeping this for somebody. It looks at you.`,
+  own: `It lays this down in front of you, handle first.`,
+  better: was => `The same again, only better. Yours was ${was}-rank.`,
 };
 
 // Hask is with you if you gave her a wall, and again once you have been to fetch her.
@@ -275,7 +287,7 @@ export const SCENES = [
         { is: 'kept', label: `Say you have met nobody`, give: { ess: c.pay(40, 4) }, note: `He asked you to.` }] },
       c.d.tamsin === 'told' ? ['tamsin', `With bottles. He'd be sixty. ...If you see him first, I'm Tamsin. Tell him I've still got the kettle.`] : `You say you'll keep your eyes open. She nods as if she has heard it in every town.`,
       { place: c.d.tamsin === 'told' ? 'hall' : 'lane' },
-      c.d.tamsin === 'told' ? `In the morning your dagger has a new edge on it, and she has gone to look under arches.` : `Under the arch, somebody holds something out to you, just short of the lamplight.`,
+      c.d.tamsin === 'told' ? `In the morning your blade has a new edge on it, and she has gone to look under arches.` : `Under the arch, somebody holds something out to you, just short of the lamplight.`,
       c.d.tamsin === 'kept' && ['man', `You didn't tell her. Here, on the house. I used to have a house, too.`],
     ] },
   { id: 'understudy-opens', ch: 3, day: 23, opens: 'understudy', place: 'lane', who: 'man',

@@ -2,9 +2,10 @@
 // Figures face +x, stand on y = 0, and the camera sees their -z side.
 #pragma once
 #include "core.h"
+#include <memory>
 
 // With low and high set, the picture runs from one height to the other (a bust) and `mid` is the depth it turns about.
-struct Shot { float yaw = 40, pitch = -3, dist = 6.5f, fill = 1, margin = .07f, foot = .07f, dx = 0, low = 0, high = 0, mid = 0; int ignoreFrom = 1 << 20; bool fell = false; V over{0, 0, -1}, head{1, 0, 0}; float turn = 24, down = 27, thick = .1f; V key{1.5f, 1.45f, 1.5f}, rimA{3, 3, 3}, rimB{.8f, 1.1f, 2}; float smoke = 1, aura = 0; };
+struct Shot { float yaw = 40, pitch = -3, dist = 6.5f, fill = 1, margin = .07f, foot = .07f, dx = 0, low = 0, high = 0, mid = 0; int ignoreFrom = 1 << 20; bool fell = false; V over{0, 0, -1}, head{1, 0, 0}; float turn = 24, down = 27, thick = .1f; V key{1.5f, 1.45f, 1.5f}, rimA{3, 3, 3}, rimB{.8f, 1.1f, 2}; float smoke = 1, aura = 0, soft = 1; std::string held; std::vector<Lamp> lamps; std::shared_ptr<Sculpt> like; }; // soft: how wide the lights are; lamps: small ones the figure brings along; held: the blade in the hunter's hand, and like: whom to take the distance from
 
 const float PI = 3.14159265f;
 const V HOT = rgb(0xffb040), EMBER = rgb(0xff4a10), LEAF = rgb(0x9dff4a), SAP = rgb(0x2fae2a), AMBER = rgb(0xffb45a), EARTH = rgb(0xc8641e), SPARK = rgb(0xfff0a0), VOLT = rgb(0xffc42a), GLIM = rgb(0xa8f4ff), DEEP = rgb(0x1787e0), ICE = rgb(0x9fdcff), VIOLET = rgb(0x6a4bff);
@@ -25,7 +26,7 @@ inline Look lights(const Cam& C, const Shot& sh, const std::string& look = "wild
     L.lamps = {{at(-.6f, .85f, .55f), sh.key * 1.7f, .22f}, {at(.95f, .4f, -.62f), sh.rimA * 1.9f, .14f}, {at(-.85f, .35f, -.8f), sh.rimB * 1.9f, .14f}};
     L.skyTop = {.05f, .06f, .08f}; L.skyLow = {.012f, .011f, .012f}; L.exposure = 1.05f; L.smoke = sh.aura;
   }
-  return L;
+  for (auto& l : L.lamps) l.soft *= sh.soft; L.lamps.insert(L.lamps.end(), sh.lamps.begin(), sh.lamps.end()); return L;
 }
 
 /* ---------- shared parts ---------- */
@@ -88,7 +89,8 @@ inline void plates(Sculpt& S, int m, V a, V b, float r0, float r1, int n, V out,
 /* ---------- the camera ---------- */
 
 // Points the camera so that the figure fills a picture `wide` times as wide as it is tall.
-inline Cam frame(const Sculpt& S, const Shot& sh, float wide = 1) {
+inline Cam frame(const Sculpt& own, const Shot& sh, float wide = 1) {
+  const Sculpt& S = sh.like ? *sh.like : own;
   const float D = 3.14159f / 180; Cam C;
   const bool bust = sh.high > sh.low; C.at = bust ? V{sh.mid, (sh.low + sh.high) * .5f, 0} : V{(S.lo.x + S.hi.x) * .5f, (S.lo.y + S.hi.y) * .5f, 0};
   V out{std::cos(sh.pitch * D) * std::sin(sh.yaw * D), std::sin(sh.pitch * D), -std::cos(sh.pitch * D) * std::cos(sh.yaw * D)};

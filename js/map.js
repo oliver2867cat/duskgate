@@ -1,5 +1,5 @@
 // The guild map: tile pictures from img/map.webp, with owners, gates, guards and marks drawn over them.
-import { COLS, ROWS } from './world.js';
+import { COLS, ROWS, carried } from './world.js';
 import { GUILDS, RANKS, SPECIES, ELEMENTS } from './data.js';
 import { CELL_W, CELL_H, ACROSS, TILES } from './atlas.js';
 import { PATHS } from './icons.js';
@@ -114,6 +114,7 @@ export function drawMap(cv, S, sel, tick) {
         x.fillStyle = 'rgba(4, 7, 14, .92)'; x.fillRect(px, py, w, h); x.fillStyle = ELEMENTS[SPECIES[t.gate.sp].el].color; x.fillRect(px, py, 9.4 * f, h);
         x.strokeStyle = soon ? `rgba(255, 70, 90, ${0.55 + beat * 0.45})` : 'rgba(150, 190, 240, .5)'; x.lineWidth = soon ? 1 : 0.5; x.strokeRect(px, py, w, h);
         if (t.gate.twist) { x.strokeStyle = '#bda6ff'; x.lineWidth = 0.9; x.strokeRect(px - 1.1, py - 1.1, w + 2.2, h + 2.2); }
+        if (carried(S, t.gate)) { const r = (5.2 + beat * 1.1) * f, sx = px + w + 1.6 * f, sy = py - 1.6 * f; x.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, d = k % 2 ? r * 0.3 : r; x.lineTo(sx + Math.sin(a) * d, sy - Math.cos(a) * d); } x.closePath(); x.strokeStyle = '#1a0f02'; x.lineWidth = 1.8; x.stroke(); x.fillStyle = '#ffdf96'; x.fill(); } // its boss has something for you
         text(RANKS[t.gate.rank], px + 4.7 * f, py + 7.1 * f, 7.6 * f, '#0a0d14'); text(`${t.gate.days}d`, px + 15.1 * f, py + 7 * f, 7.2 * f, soon ? '#ff98a2' : '#e8effb');
       });
     }

@@ -1,5 +1,5 @@
 // The map: regions, gates, income, rival guilds and the passing of a day.
-import { TERRAIN, BUILDINGS, BUILD_COST, GUILDS, SPECIES, SPECIES_KEYS, LEVELS, RANKS, TWISTS, GATE_PACE, KEEP_UP, SEND_EACH, CROWN, rankOf, beats, FINAL_DAY, LAST_DAY } from './data.js';
+import { TERRAIN, BUILDINGS, BUILD_COST, GUILDS, SPECIES, SPECIES_KEYS, LEVELS, RANKS, TWISTS, PIECES, CARRY, LENT, GATE_PACE, KEEP_UP, SEND_EACH, CROWN, pieceOf, armOf, oneOfAKind, the, rankOf, beats, FINAL_DAY, LAST_DAY } from './data.js';
 import { rnd, int, pick, chance, shuffle, weighted } from './rng.js';
 import { xpNeed, levelUp, deed } from './battle.js';
 
@@ -71,21 +71,43 @@ function pace(S) {
   return by + k * Math.max(0, best(S) - 1 + Math.min(0, LEVELS[S.level].edge) - by);
 }
 // What stands in a new gate: nobody who is out there already or fell in the last two days, sooner a kind you have never raised, and of
-// an element the map is short of.
-function kindFor(S) {
+// an element the map is short of. Where there is a wish, it comes first.
+function kindFor(S, wish = () => true) {
   const open = S.map.filter(t => t.gate && !t.gate.story).map(t => t.gate.sp), els = open.map(k => SPECIES[k].el);
-  return weighted(S, SPECIES_KEYS.map(k => [k, (open.includes(k) ? 1e-12 : 1) * (S.day - (S.beaten?.[k] ?? -9) < 3 ? 1e-6 : 1) * (S.seen.includes(k) ? 1 : 3) * [6, 2, 1][Math.min(2, els.filter(e => e === SPECIES[k].el).length)]]));
+  return weighted(S, SPECIES_KEYS.map(k => [k, (wish(k) ? 1 : 1e-15) * (open.includes(k) ? 1e-12 : 1) * (S.day - (S.beaten?.[k] ?? -9) < 3 ? 1e-6 : 1) * (S.seen.includes(k) ? 1 : 3) * [6, 2, 1][Math.min(2, els.filter(e => e === SPECIES[k].el).length)]]));
 }
 // What a gate of the story has taught you is what you meet next, and more of the others have a twist the more you know.
 function twistFor(S) {
   const learned = k => !TWISTS[k].rare && (!TWISTS[k].after || S.story.shut.includes(TWISTS[k].after)), known = Object.keys(TWISTS).filter(learned);
   return chance(S, 0.4 + 0.05 * known.filter(k => TWISTS[k].after).length) ? weighted(S, known.map(k => [k, TWISTS[k].after ? 2 : 1])) : null;
 }
+// What a gate's boss carries, if that would be any use to you: what only a boss of the story has, or whatever it was given when the gate opened. The first
+// gates have the first weapon, as soon as there is a shadow to carry it.
+export const better = (S, id, rank) => !(S.hunter.found[id] >= (oneOfAKind(id) ? 0 : rank)), armed = S => Object.keys(S.hunter.found).some(k => PIECES[k].arm);
+export const inUse = (S, id) => Object.values(S.hunter.worn).includes(id) || S.shadows.some(s => s.holds === id);
+// What turns up, though, is worth the trouble: a better one of what somebody uses, and of what lies in your bag only one that is two ranks better, or the best there is.
+export const wanted = (S, id, rank) => better(S, id, rank) && (!(id in S.hunter.found) || rank === 5 || rank > S.hunter.found[id] + 1 || inUse(S, id));
+const rankIn = g => Math.min(5, rankOf(g.lv) + (g.twist === 'crown' ? 1 : 0));
+export function carried(S, g) {
+  const id = g && (g.story ? pieceOf(g.story) : g.gear || (g.first && S.shadows.length && !armed(S) ? 'sword' : null));
+  return id && better(S, id, rankIn(g)) ? { id, rank: rankIn(g) } : null;
+}
+const wares = (S, g) => [pieceOf(g.sp), ...(S.shadows.length ? [armOf(SPECIES[g.sp].el)] : [])].filter(id => wanted(S, id, rankIn(g)));
+export function load(S, g, chances) {
+  delete g.gear; const l = wares(S, g);
+  if (l.length && chance(S, chances)) { const any = pick(S, l); g.gear = l.find(id => inUse(S, id)) || any; }
+}
+// Until a shadow of yours has a weapon there is always a gate within reach whose boss has the first one.
+export function promise(S) {
+  const near = S.shadows.length && !armed(S) ? S.map.filter(t => t.gate && !t.gate.story && t.gate.twist !== 'crown' && canReach(S, t)) : [];
+  if (near.length && !near.some(t => PIECES[carried(S, t.gate)?.id]?.arm)) near.sort((a, b) => a.gate.lv - b.gate.lv)[0].gate.gear = 'sword';
+}
 export function openGate(S, t, lv, sp, days) {
   lv = Math.max(1, Math.round(lv));
   t.gate = null; t.gate = { rank: rankOf(lv), lv, sp: sp || kindFor(S), days: days ?? 5 + int(S, 0, 2) };
   const twist = lv > 3 && t.owner !== 0 && twistFor(S); if (twist) t.gate.twist = twist; // on your own land its price is enough to think about
   if (t.owner === 0 && has(S, 'wardens')) t.gate.days += 2;
+  load(S, t.gate, twist === 'hoard' ? 1 : CARRY);
   return t.gate;
 }
 export function canReach(S, t) {
@@ -104,7 +126,8 @@ function spawnCrown(S, news) {
   if (S.day < CROWN.from || S.day === FINAL_DAY || S.day - c.day < CROWN.every || c.won >= CROWN.most || !close.length || S.map.some(t => t.gate?.twist === 'crown')) return;
   // in the wild if it can, then on land you have held for a while; and where every place is taken, it takes one from another gate
   const t = pick(S, [t => !t.gate && t.owner, t => !t.gate && settled(S, t), t => !t.gate, () => true].map(f => close.filter(f)).find(l => l.length));
-  Object.assign(openGate(S, t, best(S) + LEVELS[S.level].edge + CROWN.more, null, CROWN.days), { twist: 'crown', way: Object.keys(CROWN.ways)[c.n % 3] });
+  const lv = best(S) + LEVELS[S.level].edge + CROWN.more, sp = kindFor(S, sp => wares(S, { sp, lv, twist: 'crown' }).length); // somebody who still has something for you
+  load(S, Object.assign(openGate(S, t, lv, sp, CROWN.days), { twist: 'crown', way: Object.keys(CROWN.ways)[c.n % 3] }), 1);
   S.crown = { day: S.day, n: c.n + 1, won: c.won };
   news.push({ k: 'crown', i: t.i, s: `A crowned gate opened ${t.owner === 0 ? 'on your land ' : ''}at ${t.name}. What stands in it wears a splinter from the Last Gate, and no shadow will go in there without you.` });
 }
@@ -144,9 +167,10 @@ function burst(S, t, news) {
 
 // Shadows outside your party can close a gate on their own while you sleep: less loot, and nothing to raise.
 export const awayAt = (S, sh) => S.map.find(t => t.gate?.sent?.includes(sh.id));
+const lent = sh => sh.holds ? 1 + LENT : 1;
 export function sendAdds(S, t, sh) { // whoever is far below the gate is of little use there
   const a = SPECIES[sh.sp].el, b = SPECIES[t.gate.sp].el;
-  return SEND_EACH * Math.min(sh.lv / t.gate.lv, 0.9 ** (t.gate.lv - sh.lv)) * (1 + 0.12 * (sh.form - formFor(t.gate.lv)) + 0.04 * (sh.mettle - 1)) * (beats(a) === b ? 1.3 : beats(b) === a ? 0.75 : 1);
+  return SEND_EACH * Math.min(sh.lv / t.gate.lv, 0.9 ** (t.gate.lv - sh.lv)) * (1 + 0.12 * (sh.form - formFor(t.gate.lv)) + 0.04 * (sh.mettle - 1)) * (beats(a) === b ? 1.3 : beats(b) === a ? 0.75 : 1) * lent(sh);
 }
 export const sendOdds = (S, t) => Math.min(0.95, (t.gate.sent || []).reduce((n, id) => n + sendAdds(S, t, S.shadows.find(s => s.id === id)), 0));
 export const sendLoot = t => ({ gold: Math.round(10 + t.gate.lv * 2), ess: Math.round(3 + t.gate.lv * 0.6) });
@@ -157,9 +181,10 @@ function comeHome(S, news) {
     for (const sh of who) { sh.xp += Math.round(xpNeed(t.gate.lv) * (won ? 0.35 : 0.15)); levelUp(sh, Math.max(sh.lv, S.hunter.lv + 3)); }
     if (won) {
       for (const sh of who) deed(S, sh.id, 'gates');
-      const r = rivalOf(S, t.owner); if (r) like(r, 10);
+      const r = rivalOf(S, t.owner), got = carried(S, t.gate); if (r) like(r, 10);
+      if (got) { if (!(got.id in S.hunter.found)) S.waiting = { how: 'sent', ...S.waiting, ids: [...(S.waiting?.ids || []), got.id] }; S.hunter.found[got.id] = got.rank; S.last = S.day; }
       S.gold += L.gold; S.ess += L.ess; S.stats.gates[t.gate.rank]++; t.gate = null;
-      news.push({ k: 'good', i: t.i, s: `Your shadows closed the gate at ${t.name} and brought back ${L.gold} gold and ${L.ess} essence.${r ? ` ${GUILDS[r.key].name} will remember this.` : ''}` });
+      news.push({ k: 'good', i: t.i, s: `Your shadows closed the gate at ${t.name} and brought back ${L.gold} gold${got ? `, ${L.ess} essence and something they found there: ${PIECES[got.id].name}, ${RANKS[got.rank]}-rank` : ` and ${L.ess} essence`}.${r ? ` ${GUILDS[r.key].name} will remember this.` : ''}`, ...(got ? { piece: got.id } : {}) });
     } else { t.gate.sent = []; news.push({ k: 'bad', i: t.i, s: `Your shadows were driven back from the gate at ${t.name}. They learned something.` }); }
   }
 }
@@ -191,7 +216,7 @@ export const buildCost = (S, lv) => Math.round(BUILD_COST[lv - 1] * (has(S, 'mas
 export function defence(S, t) {
   const g = S.shadows.find(s => s.id === t.guard);
   let d = 4 + TERRAIN[t.terrain].def + (t.b?.type === 'tower' ? buildingValue(t) : 0) + (has(S, 'masonry') ? 5 : 0) + (S.story.did.hask === 'kept' ? 4 : 0);
-  if (g) d += g.lv * (0.75 + 0.12 * g.form);
+  if (g) d += g.lv * (0.75 + 0.12 * g.form) * lent(g);
   d += S.rivals.filter(r => r.stance === 'ally').length * 3;
   return Math.round(d);
 }
@@ -204,15 +229,18 @@ export const giftGain = (S, r) => Math.round(Math.max(4, (r.key === 'salt' ? 15 
 export const peaceCost = r => Math.round(50 + r.power * 6);
 export const like = (r, n) => { r.rel = Math.max(-100, Math.min(100, Math.round((r.rel + n) * 10) / 10)); };
 
+// Whoever closes a gate has what was in it. You only read about it where you could have had it.
+const kept = (S, t) => { const own = canReach(S, t) && carried(S, t.gate); return own ? ` and kept ${the(own.id)}` : ''; };
+function shutBy(S, r, t, news) { const k = kept(S, t); t.gate = null; if (k) news.push({ k: 'gate', i: t.i, s: `${GUILDS[r.key].name} closed the gate at ${t.name}${k}.` }); }
 function rivalDay(S, r, news) {
   const G = GUILDS[r.key], D = LEVELS[S.level], land = owned(S, r.id);
   if (!land.length) return;
   r.power += 0.6 + Math.min(land.length, 10) * 0.018;
   r.gifted = false;
   if (r.calm > 0) r.calm--;
-  for (const t of land) if (t.gate && !t.gate.story && chance(S, r.key === 'vigil' ? 0.5 : 0.33)) t.gate = null;
+  for (const t of land) if (t.gate && !t.gate.story && chance(S, r.key === 'vigil' ? 0.5 : 0.33)) shutBy(S, r, t, news);
   if (r.stance === 'ally') for (const t of S.map) if (t.gate && !t.gate.story && t.gate.twist !== 'crown' && t.gate.days <= 1 && t.owner <= 0 && (t.owner === 0 || touches(S, t, r.id)) && chance(S, 0.4)) {
-    t.gate = null; news.push({ k: 'good', i: t.i, s: `${G.name} closed the gate at ${t.name} for you.` });
+    const k = kept(S, t); t.gate = null; news.push({ k: 'good', i: t.i, s: `${G.name} closed the gate at ${t.name} for you${k}.` });
   }
   if (chance(S, G.grow)) {
     const opts = [...new Set(land.flatMap(t => landNear(S, t.i)))].filter(t => t.owner === -1 && !t.gate && !t.ruin);
@@ -253,7 +281,7 @@ export function nextDay(S) {
   comeHome(S, news);
   for (const t of S.map) if (t.gate && !t.gate.story && --t.gate.days <= 0) {
     // rivals get one last chance at their own gates
-    if (t.owner > 0 && chance(S, 0.45)) t.gate = null; else burst(S, t, news);
+    if (t.owner > 0 && chance(S, 0.45)) shutBy(S, rivalOf(S, t.owner), t, news); else burst(S, t, news);
   }
   for (const r of S.rivals) rivalDay(S, r, news);
   if (S.day === FINAL_DAY) {
@@ -262,6 +290,6 @@ export function nextDay(S) {
     S.finale = { tile: spot.i, tries: 0 };
     news.unshift({ k: 'dread', i: spot.i, s: `The Last Gate has opened at ${spot.name}. Close it by the end of day ${LAST_DAY}.` });
   }
-  spawnGates(S, news);
+  spawnGates(S, news); promise(S);
   return { news, got };
 }

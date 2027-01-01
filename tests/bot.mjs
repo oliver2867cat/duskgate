@@ -1,11 +1,11 @@
 // Plays the game through act() only, the way a person would.
 import { act, techOpen, studyCost, evolveLevel, evolveCost, trainCost, skillDue, passedOver, skillCost, questsDone } from '../js/game.js';
-import { SKILLS, TECH, SPECIES, TEMPER_COST, gearCost, absorbCost, beats } from '../js/data.js';
+import { SKILLS, TECH, SPECIES, PIECES, TEMPER_COST, gearCost, absorbCost, beats } from '../js/data.js';
 import { optionsOf, possible } from '../js/events.js';
 import * as W from '../js/world.js';
 import { view } from '../js/story.js';
 import { cap } from '../js/raid.js';
-import { movesOf, moveOf, enemyMove, expected, held, manaMax, matchup, shadowStats, hunterStats } from '../js/battle.js';
+import { movesOf, enemyMove, expected, held, manaMax, matchup, rankNow, shadowStats, hunterStats, costOf } from '../js/battle.js';
 
 export const might = (S, sh) => { const s = shadowStats(S, sh); return Math.sqrt(s.hp * s.atk); };
 const once = (S, a, log) => { const r = act(S, a); if (r.err && globalThis.process?.env.DBG) console.log('refused', a, r.err); log?.(a, r); return !r.err; };
@@ -21,6 +21,21 @@ export function listen(S, log) {
 }
 const go = (S, a, log) => { const done = once(S, a, log); listen(S, log); return done; };
 
+// What a piece is worth to a careful player, in hundredths of the party's health that it saves in a raid. A relaxed one goes by its rank, and likes whatever is new.
+const LIKES = { needle: 14, foil: 12.5, eelglass: 14, thorn: 11, shard: 12, stage: 13, other: 12, kiln: 8.5, cairn: 12, flint: 7, barnacle: 10, moss: 10, door: 6, pack: 7.5, feather: 7, storm: 6, lure: 4, votive: 4, tally: 7, bell: 8, ember: 2.5, heart: 5, eye: 3, egg: 2, pearl: 2.5, sword: 5, spear: 4.5, lid: 2, glass: 2, cup: 5 };
+const worth = (S, id) => LIKES[id] * (1 + 0.15 * rankNow(S, id));
+const heldBy = (S, id) => S.shadows.find(s => s.holds === id), toCarry = id => PIECES[id].slot === 'held';
+const suits = (S, id, skill) => { if (toCarry(id)) return false; const now = S.hunter.worn[PIECES[id].slot]; return now !== id && (!now || (skill === 'casual' ? rankNow(S, id) > rankNow(S, now) - (S.raid?.find?.id === id && S.raid.find.was == null) : worth(S, id) > worth(S, now))); };
+// Who in the party should carry this: the strongest who has nothing, or whoever has what is worth least, if this is worth more.
+function taker(S, id, skill) {
+  const all = S.party.map(k => S.shadows.find(s => s.id === k)).sort((a, b) => might(S, b) - might(S, a)), free = all.find(s => !s.holds); if (free || !all.length) return free;
+  const least = all.sort((a, b) => worth(S, a.holds) - worth(S, b.holds))[0]; return worth(S, id) > worth(S, least.holds) * (skill === 'casual' ? 1.2 : 1) ? least : null;
+}
+function dress(S, skill, log) {
+  while (S.waiting) if (!go(S, { type: 'unpack' }, log)) break;
+  for (const id of Object.keys(S.hunter.found)) if (suits(S, id, skill)) go(S, { type: 'wear', id }, log);
+  for (const id of Object.keys(S.hunter.found).filter(id => toCarry(id) && !S.party.includes(heldBy(S, id)?.id)).sort((a, b) => worth(S, b) - worth(S, a))) { const to = taker(S, id, skill); if (to) go(S, { type: 'give', id, to: to.id }, log); }
+}
 const swapped = { R: null, at: -9 }; // the bot's own memory, kept out of the game state
 export function playBattle(S, skill, log) {
   const B = S.raid.battle, p = B.party[B.lead], e = B.enemy;
@@ -31,15 +46,15 @@ export function playBattle(S, skill, log) {
   }
   if (skill === 'casual') { // taps the first good button, never swaps or guards
     const m = movesOf(p).filter(m => m.power && !m.locked && !p.cd[m.id]);
-    if (!B.skillUsed && B.mana >= 6) { const s = S.hunter.skills.filter(s => ['cut', 'mend', 'eclipse', 'brand'].includes(s) && SKILLS[s].cost <= B.mana).pop(); if (s && go(S, { type: 'cast', id: s }, log)) return true; }
+    if (!B.skillUsed && (B.mana >= 6 || !costOf(S, B, 'cut'))) { const s = S.hunter.skills.filter(s => ['cut', 'mend', 'eclipse', 'brand'].includes(s) && costOf(S, B, s) <= (B.mana >= 6 ? B.mana : 0)).pop(); if (s && go(S, { type: 'cast', id: s }, log)) return true; }
     return go(S, { type: 'move', id: m[m.length - 1].id }, log);
   }
   const intent = S.raid.twist === 'dark' || ['wind', 'none', 'guard'].includes(B.intent) ? null : enemyMove(e, B.intent);
   const hurt = intent ? expected(S, e, p, intent) : 0;
   if (!B.skillUsed) for (const id of [...S.hunter.skills].reverse()) {
-    const want = { cut: B.mana >= 6, step: B.intent === 'heavy', mend: p.hp < p.max * 0.5, sunder: e.kind !== 'fight' && B.round % 4 === 1, rally: e.kind !== 'fight' && B.round % 4 === 1, relay: false,
+    const want = { cut: B.mana >= 6 || !costOf(S, B, 'cut'), step: B.intent === 'heavy', mend: p.hp < p.max * 0.5, sunder: e.kind !== 'fight' && B.round % 4 === 1, rally: e.kind !== 'fight' && B.round % 4 === 1, relay: false,
       silence: B.intent === 'heavy', rise: B.party.some(u => u.hp <= 0) && !S.raid.riseUsed, brand: e.hp < e.max * 0.35, legion: true, eclipse: true }[id];
-    if (want && B.mana >= SKILLS[id].cost && go(S, { type: 'cast', id }, log)) return true;
+    if (want && B.mana >= costOf(S, B, id) && go(S, { type: 'cast', id }, log)) return true;
   }
   const alive = B.party.map((u, k) => ({ u, k })).filter(x => x.u.hp > 0 && x.k !== B.lead);
   const mine = matchup(S, p.el, e), theirs = e.el && p.el ? matchup(S, e.el, p) : 1;
@@ -65,11 +80,13 @@ export function playRaid(S, skill, log) {
       let k = 0;
       if (R.doors && skill !== 'casual') {
         const hurt = R.party.reduce((s, u) => s + u.hp, 0) / R.party.reduce((s, u) => s + u.max, 0);
-        const val = d => d.type === 'spring' ? (hurt < 0.6 ? 5 : 1) : d.type === 'cache' || d.type === 'rope' ? 2 : d.type === 'fight' || d.type === 'bag' ? 3 : hurt > 0.8 ? 4 : 0;
+        const want = ({ k, id }) => k !== 'gear' ? 3 + (k === ['gold', 'ess', 'ins'][S.day % 3] ? 1 : 0) : !(id in S.hunter.found) && !toCarry(id) && !S.hunter.worn[PIECES[id].slot] ? 9 : 5 + worth(S, id) / 10;
+        const val = d => d.type === 'spring' ? (hurt < 0.6 ? 9 : 1) : d.type === 'cache' || d.type === 'rope' ? 2 : d.type === 'bag' ? 3 : (d.prize ? want(d.prize) : 3) + (d.type === 'elite' ? (hurt > 0.8 ? 1 : -4) : 0);
         k = val(R.doors[1]) > val(R.doors[0]) ? 1 : 0;
-      }
+      } else if (R.doors) k = Math.max(0, R.doors.findIndex(d => d.prize?.k === 'gear')); // who wouldn't
       go(S, { type: 'door', k }, log);
-    } else if (R.phase === 'bind') {
+    } else if (R.phase === 'loot') { const { id } = R.find, to = toCarry(id) && !heldBy(S, id) && taker(S, id, skill); go(S, to ? { type: 'give', to: to.id } : suits(S, id, skill) ? { type: 'wear', id } : { type: 'keep' }, log); }
+    else if (R.phase === 'bind') {
       const worst = [...S.shadows].filter(s => !S.party.includes(s.id) && !s.from).sort((a, b) => might(S, a) - might(S, b))[0];
       if (R.bind.up) { go(S, { type: 'release', id: worst.id }, log); continue; }
       if (!R.bind.name && S.shadows.length >= cap(S) && (!worst || worst.lv >= R.bind.lv)) { go(S, { type: 'leave' }, log); continue; } // nobody worth less to make room
@@ -80,6 +97,7 @@ export function playRaid(S, skill, log) {
 export function manage(S, skill, log) {
   listen(S, log);
   if (S.report) go(S, { type: 'closeReport' }, log);
+  dress(S, skill, log);
   if (S.event) {
     const worth = o => o.risk ? o.risk * worth(o.win) + (1 - o.risk) * worth(o.lose) : (o.gold || 0) * 0.5 + (o.ess || 0) * 0.5 + (o.ins || 0) + (o.points || 0) * 25 + ((o.str || 0) + (o.vit || 0) + (o.wil || 0)) * 25 + (o.raids || 0) * 60 - (o.dread || 0) * 20 + (o.gear ? 90 : 0) + (o.party || 0) * 70 + (o.join ? 80 : 0) + (o.build != null ? 100 : 0) + (o.claim != null ? 120 : 0) + (o.relAll || 0) * 4 + (o.rel || []).reduce((n, r) => n + r[1] * 2, 0);
     const can = optionsOf(S).map((o, k) => [o, k]).filter(([o]) => possible(S, o));

@@ -2,6 +2,10 @@
 #pragma once
 #include "parts.h"
 #include "people.h"
+#include "gear_blades.h"
+#include "gear_coats.h"
+#include "gear_orbs.h"
+#include "gear_arms.h"
 
 /* ---------- flame ---------- */
 
@@ -394,7 +398,7 @@ inline void hunter(Sculpt& S, Shot& sh, int f) {
   flesh(S, coat, dark, boot, hand, g, f == 0 ? .95f : 1.02f); V h = g.head;
   S.group(.04f, .02f); S.ell(coat, h, {.142f, .165f, .13f}, {1, -.12f, 0}); S.horn(coat, h + V{-.08f, .07f, 0}, {-1, .5f, 0}, {-1, -.8f, 0}, .2f, .09f, 5); S.ell(coat, h - V{.05f, .15f, 0}, {.14f, .07f, .16f}); S.cut(h + V{.12f, -.015f, 0}, {.115f, .125f, .086f}, {1, -.15f, 0}); // hood
   S.group(.012f); S.ell(face, h + V{.01f, -.015f, 0}, {.088f, .115f, .085f}); S.cone(face, h + V{.06f, -.05f, 0}, h + V{.082f, -.09f, 0}, .04f, .026f); S.group(); S.mirrorOn = true; S.eye(eye, h + V{.09f, .005f, .034f}, {.012f, f == 0 ? .006f : .0085f, .021f}, {1, 0, .3f}, {0, 1, .32f}); S.mirrorOn = false;
-  float bl = f == 0 ? .5f : f == 1 ? .56f : .72f; blade(S, edge, hand, g.ha[0] + V{.05f, .02f, 0}, {1, .42f, -.12f}, {-.4f, 1, 0}, bl, .024f + .004f * f, .055f + .02f * f, .12f, .1f); if (f > 0) blade(S, edge, hand, g.ha[1] + V{.02f, -.02f, .01f}, {-.75f, -.35f, .5f}, {.4f, -1, 0}, bl, .024f + .004f * f, .055f + .02f * f, .12f, .1f);
+  float bl = f == 0 ? .5f : f == 1 ? .56f : .72f; if (!sh.held.empty()) blades::inHand(S, sh, g.ha[0] + V{.05f, .02f, 0}, {1, .42f, -.12f}, {-.4f, 1, 0}, bl); else blade(S, edge, hand, g.ha[0] + V{.05f, .02f, 0}, {1, .42f, -.12f}, {-.4f, 1, 0}, bl, .024f + .004f * f, .055f + .02f * f, .12f, .1f); if (f > 0) blade(S, edge, hand, g.ha[1] + V{.02f, -.02f, .01f}, {-.75f, -.35f, .5f}, {.4f, -1, 0}, bl, .024f + .004f * f, .055f + .02f * f, .12f, .1f);
   S.group(.03f, .04f); float L = f == 0 ? .2f : f == 1 ? .74f : .84f; S.robe(coat, g.hip + V{.01f, .2f, 0}, L + .06f, .14f, f == 0 ? .168f : .36f, f == 0 ? .012f : .07f, 8, .95f, f == 0 ? 0 : -.22f, 1.4f, f == 0 ? .02f : .16f); if (f > 0) S.cut(g.hip + V{.42f, -.28f, 0}, {.3f, .56f, .14f}); // coat
   S.group(.01f); S.ring(boot, g.hip + V{.015f, .13f, 0}, {0, 1, 0}, .128f, .02f); S.box(trim, g.hip + V{.15f, .13f, 0}, {.012f, .024f, .03f}, .005f); S.cone(boot, g.sh[1] + V{.1f, .02f, -.05f}, g.hip + V{.13f, .14f, -.12f}, .018f, .018f, 0, 1, .5f, {1, 0, 0}); S.box(boot, g.hip + V{.05f, .02f, -.165f}, {.05f, .06f, .03f}, .012f);
   for (int s : {0, 1}) { S.group(.006f); for (int i = 0; i < 4; i++) S.ring(f == 0 ? hand : trim, mix(g.el[s], g.ha[s], .45f + i * .13f), g.ha[s] - g.el[s], .042f, .008f); }
@@ -456,8 +460,10 @@ inline void build(Sculpt& S, Shot& sh, const std::string& key, int form, const s
   using F = void (*)(Sculpt&, Shot&, int); static const std::pair<const char*, F> all[] = {{"hound", hound}, {"candle", candle}, {"kiln", kiln}, {"briar", briar}, {"spider", spider}, {"stag", stag}, {"golem", golem}, {"bat", bat}, {"boar", boar}, {"crow", crow}, {"duelist", duelist}, {"jelly", jelly}, {"crab", crab}, {"angler", angler}, {"serpent", serpent}, {"hunter", hunter},
     {"shade", shade}, {"king", king}, {"hask", hask}, {"maud", maud}, {"pell", pell}, {"tamsin", tamsin}, {"man", man}};
   sh.fell = look.size() >= 4 && look.compare(look.size() - 4, 4, "fell") == 0;
+  if (key == "hunter" && look.rfind("wild-", 0) == 0 && blades::named(look.substr(5))) { Shot own; sh.like = std::make_shared<Sculpt>(); hunter(*sh.like, own, form); blades::extent(*sh.like); sh.held = look.substr(5); } // the same hunter with a blade from gear_blades.h, seen from where he is seen with his own
   for (auto& a : all) if (key == a.first) a.second(S, sh, form);
   if (key == "sovereign") sovereign(S, sh, look);
+  if (key.rfind("g-", 0) == 0) { gearBlade(S, sh, key.substr(2)); gearCoat(S, sh, key); gearOrb(S, sh, key); gearArm(S, sh, key); } // each does nothing for what it does not know
   if (look.rfind("pale", 0) == 0) bleach(S);
   if (sh.fell) cold(S, sh, key);
 }

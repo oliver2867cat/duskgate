@@ -1,6 +1,8 @@
 // Does it fit? What no screen may do on any phone: tiny text, small targets, words cut off, anything sticking out.
 // The room a page gets under the status bar, and the home indicator's strip at the bottom: SE of 2016, a small Android, SE, mini, 15 or 16 in Safari and from the home screen, 16 Pro, Pro Max.
 export const PHONES = [[320, 548, 0], [360, 640, 0], [375, 647, 0], [375, 762, 34], [393, 660, 0], [393, 793, 34], [402, 812, 34], [430, 873, 34]];
+// Opened from an iPhone's home screen, which is where the home indicator's strip comes from: the game can tell, and so can the checks below.
+export const fromHome = page => page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
 // Where the eyes are in the pictures of everything big enough to have its head behind its own plate, from the left and from the top.
 export const EYES = { 'hound-2-wild': [.23, .29], 'candle-2-wild': [.52, .28], 'kiln-2-wild': [.22, .57], 'briar-2-wild': [.47, .30], 'spider-2-wild': [.43, .57], 'stag-2-wild': [.37, .47], 'golem-2-wild': [.37, .35], 'bat-2-wild': [.35, .45], 'boar-2-wild': [.34, .60], 'crow-2-wild': [.32, .37], 'duelist-2-wild': [.54, .15], 'crab-2-wild': [.49, .61], 'angler-2-wild': [.43, .43], 'serpent-2-wild': [.33, .21],
   'golem-2-pale': [.44, .29], 'spider-2-pale': [.43, .57], 'candle-1-pale': [.51, .19], 'briar-1-pale': [.54, .23], 'golem-1-pale': [.47, .20], 'duelist-1-pale': [.49, .30], 'angler-1-pale': [.43, .47], 'hunter-0-shadow': [.44, .19], 'hunter-1-shadow': [.44, .13], 'hunter-2-shadow': [.44, .09] };
@@ -12,6 +14,7 @@ export function fit(eyes = {}) {
     if (e.closest('svg, .sr') || !seen(e)) continue; const r = e.getBoundingClientRect();
     if ([...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) { if (parseFloat(getComputedStyle(e).fontSize) < 13) out.push(`small text: ${label(e)}`); if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && !e.matches('textarea')) out.push(`text cut sideways: ${label(e)}`); }
     if (e.matches('button, textarea, input') && !e.matches('.veil') && (r.width < 43.5 || r.height < 43.5)) out.push(`small target ${Math.round(r.width)}x${Math.round(r.height)}: ${label(e)}`);
+    if (getComputedStyle(e).position === 'sticky' && getComputedStyle(e).backgroundImage === 'none' && /, 0\)/.test(getComputedStyle(e).backgroundColor)) out.push(`words shine through what stays in place: ${label(e)}`);
     if (e.matches('button') && e.scrollHeight > e.clientHeight + 2 && !e.closest('.bench, .doors')) out.push(`button text cut: ${label(e)}`);
     if ((r.right > innerWidth + 1 || r.left < -1) && !e.closest('.unit, .skills, .portrait, .card, .doors, #prize, .foe, .bench, .slash, .actor, .face') && !e.matches('.place')) out.push(`sticks out: ${label(e)}`);
   }
@@ -19,6 +22,9 @@ export function fit(eyes = {}) {
   const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
   for (const e of root.querySelectorAll('.n, b, h1, h2, h3, button, small')) { if (e.closest('svg, .sr, .skills') || !seen(e) || !e.textContent.trim()) continue; const on = e.parentElement.closest('.card, .plate, button, .sheet, .panel, .controls, .item, main'), r = words(e), b = on?.getBoundingClientRect(); if (b && r.width && (r.right > b.right + 1 || r.left < b.left - 1 || e.getBoundingClientRect().top < b.top - 1 || (on.matches('.card, .plate, button') && e.getBoundingClientRect().bottom > b.bottom + 1))) out.push(`words run out of their box: ${label(e)}`); }
   for (const row of root.querySelectorAll('.row')) { if (row.closest('.sr') || !seen(row)) continue; const s = [...row.children].filter(c => seen(c) && c.textContent.trim() && !c.closest('.sr')).map(c => [words(c), c]); s.slice(1).forEach(([r, c], k) => { const [q, d] = s[k]; if (r.left < q.right - 2 && r.top < q.bottom - 4 && r.bottom > q.top + 4) out.push(`words on top of each other: ${label(d)} and ${label(c)}`); }); }
+  // No word goes on in the next line, as long as it is no longer than the names the game itself gives.
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n; n = walk.nextNode();) { if (n.parentElement.closest('svg, .sr, .float, textarea') || !seen(n.parentElement)) continue; for (const m of n.textContent.matchAll(/(?<![\w'])[\w']{2,12}(?![\w'])/g)) { const r = document.createRange(); r.setStart(n, m.index + (n.textContent[m.index - 1] === '\u00ad' ? 1 : 0)); /* the hyphen of a folded name belongs to the line above */ r.setEnd(n, m.index + m[0].length); const at = [...r.getClientRects()].map(b => b.top); if (Math.max(...at) - Math.min(...at) > 4) out.push(`a word broken in two: ${m[0]}`); } }
   // Creatures are drawn square, lying ones three wide to two tall and people four wide to five tall, and that is how they have to look everywhere.
   for (const i of root.querySelectorAll('img:not(.place)')) { if (!seen(i) || getComputedStyle(i).objectFit !== 'fill') continue; const w = i.offsetWidth / i.offsetHeight / (/who-/.test(i.src) ? 0.8 : /-fell/.test(i.src) ? 1.5 : 1); if (Math.abs(w - 1) > 0.03) out.push(`picture out of shape ${i.offsetWidth}x${i.offsetHeight}: ${i.src.replace(/.*\/|-\d.*/g, '')} in ${i.parentElement.className}`); }
   // No picture stands in front of words. Pictures let taps through, so for a moment they don't.
@@ -26,6 +32,13 @@ export function fit(eyes = {}) {
   for (let n; n = text.nextNode();) {
     const e = n.parentElement; if (!n.textContent.trim() || e.closest('svg, .sr, .float') || !seen(e)) continue; const range = document.createRange(); range.selectNodeContents(n);
     if ([...range.getClientRects()].some(r => [0.1, 0.5, 0.9].some(k => { const top = document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2); return top?.matches('img, .unit') && !top.contains(e); }))) out.push(`a picture stands in front of: ${label(e)}`);
+  }
+  // From the home screen, iPhones blur the top of the page, titles and all, unless a solid bar is fixed there. They look for it in the middle, 4 px down: nearly as wide as the screen, more than 10 px high, and its own colour.
+  if (navigator.standalone) {
+    let e = document.elementFromPoint(innerWidth / 2, 4); while (e && !/fixed|sticky/.test(getComputedStyle(e).position)) e = e.parentElement;
+    const r = e?.getBoundingClientRect(), c = e && getComputedStyle(e), full = c && +(/rgba\(.*, ([\d.]+)\)/.exec(c.backgroundColor)?.[1] ?? 1);
+    if (!e || r.width < 0.9 * (innerWidth - 8) || r.height <= 10 || r.height > innerHeight / 4 || full < 0.75 || c.visibility === 'hidden' || +c.opacity < 0.75) out.push('nothing solid at the top, so an iPhone blurs it');
+    else { const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let n; n = walk.nextNode();) { if (!n.textContent.trim() || n.parentElement.closest('svg, .sr, .float') || !seen(n.parentElement)) continue; const t = document.createRange(); t.selectNodeContents(n); const b = t.getBoundingClientRect(); if (b.bottom > 0 && b.top < r.bottom) out.push(`under the bar at the top: ${label(n.parentElement)}`); } }
   }
   solid.remove();
   const res = document.querySelector('.res'); if (res) { const s = [...res.children].map(c => c.getBoundingClientRect()); s.slice(1).forEach((r, k) => { if (r.left - s[k].right < 3) out.push(`numbers touch: ${label(res)}`); }); }

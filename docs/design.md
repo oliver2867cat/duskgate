@@ -19,7 +19,8 @@ Multiplayer, App Store release, music. No names, characters or art from existing
 - **Map:** a guild on a hex map of regions. Each day: claim land, build, research, deal with three rival guilds that
   expand, make pacts or alliances, or attack.
 - **Gates** ranked E to S open on regions. Ignored gates burst, wreck the region and raise Dread.
-- **Raids:** entering a gate is a short run of turn-based fights with up to three shadows. Element matchups matter.
+- **Raids:** entering a gate is a short run of turn-based fights with up to three shadows. Behind every door stands a beast, and the
+  door shows what it carries. Element matchups matter.
 - **Shadows:** beat a boss, get three tries to raise its shadow (whatever stood in a story gate gets up at the first word). Shadows level, evolve twice, fight beside you or guard regions.
 - **Finale:** the Last Gate opens on day 50. Ten days to beat the Dusk Sovereign. Dread makes it harder; land, allies, names and
   splinters of its crowns help. From day 1 the clock above the map opens a page that says who will be with you and what would help.
@@ -43,6 +44,27 @@ About being left behind, and about names. Seven chapters, told in short scenes: 
   you named stay. Each is worth a little at the Last Gate.
 - A campaign begun before there was a story joins in at once and still gets all of it, a scene or two a day.
 
+## Gear
+Rewards come from whoever had them. No door has only gold behind it.
+- **A door is a beast and what it carries,** and both doors say so before you choose: gold, essence, insight or a piece of gear. An
+  elite is tougher, and carries twice as much or an orb. When somebody is badly hurt, one door may be a spring instead.
+- **Thirty things, and each does something of its own.** Twenty are yours: seven blades, six coats and seven banners, and you wear one
+  of each. Ten are for shadows: five orbs and five weapons, one for each shadow. They change how a fight goes, not only how hard you
+  hit: poison, a second blow, a guard that hits back, a Strike that takes another element.
+- **You can tell who had it.** Every kind of beast carries one piece and no other. The elites of an element have its orb, its bosses a
+  weapon, and each of the five bosses of the story one thing that is there only once.
+- **You own one of each, at the best rank you have found.** There is no bag to sort. The same again only falls when it is better, and
+  nothing is lost when you wear something else or let a shadow go.
+- **It comes when you need it.** The first gate leaves a blade. Places with nothing in them come first, then whatever you use but
+  better, and after two days without a find the next raid has one. A gate says what its boss carries, and a guild that closes it first
+  keeps that.
+- **Nobody's things lie idle.** A shadow with something in hand counts for a fifth more when it guards a region or is sent to close a
+  gate alone.
+- **The smith works on the place, not on the piece,** so changing what you wear never throws gold away.
+- **You see it.** What fell lies in the room where it fell. The blade you use is in your hand, and what a shadow carries floats beside
+  it.
+- A campaign begun before there was gear gets a coat, a banner and whatever its bosses of the story would have left, and goes on.
+
 ## Added to keep it fun
 - **Morning events:** 18 short stories with a choice. Each button says what it will cost or pay.
 - **Gate twists:** some gates bend the rules, such as twin bosses, no returning mana, or double loot for a tougher boss.
@@ -53,7 +75,7 @@ About being left behind, and about names. Seven chapters, told in short scenes: 
   than their day would have, so that the last fight stays the last.
 - **Skills you passed over** can be learned later for gold, each dearer than the one before.
 - **Cornered bosses:** a boss changes its fight when it is nearly beaten.
-- **Stars, gear and essence:** something to save up for on every day of the campaign.
+- **Stars, the smith and essence:** something to save up for on every day of the campaign.
 - **Sending shadows:** spare shadows can clear a gate without you, at odds shown before you commit.
 - **The first shadow of a kind** pays a stat point, so trying new monsters is always worth it.
 
@@ -70,11 +92,12 @@ About being left behind, and about names. Seven chapters, told in short scenes: 
 - Sounds are short, made in code, off with one tap, and respect the silent switch.
 
 ## Balance, measured with simulated players
-40 campaigns for each of six combinations of level and skill. Story and Standard: 98% for a careless player, who needs one or two
-tries at the final boss, and always for a careful one. Nightfall: about two in three for a careless player, and always for a careful
-one. A new day takes 75 to 100 taps and four or five more to read, something good happens every 6 or 7 taps, and the first evolution
-comes between day 9 and 14. A crowned gate is won in about six tries of ten, and four in five of them are closed in the end. A boss of the story takes a careless player 1.5 tries on Standard and about two on
-Nightfall, where the last of the five takes nearer three.
+40 campaigns for each of six combinations of level and skill, and 200 for a careless player on Standard and Nightfall. Careful players
+always win. A careless one always wins on Story, 98 times in 100 on Standard, with one or two tries at the final boss, and about four
+times in five on Nightfall. A new day takes 85 to 110 taps and four or five more to read, something good happens every 6 or 7 taps, and
+the first evolution comes between day 9 and 14. Gear turns up from the first day on, about four things in three days, and by the end a
+player has seen nearly all thirty. A careless player on Standard wins a crowned gate in two tries of three and closes five in six of
+them, a careful one all but one in twenty. A boss of the story takes a careless player 1.2 tries on Standard and 1.7 on Nightfall, where the last of the five takes two.
 
 ## Approaches considered
 1. **Home-screen web app (picked):** installs from a link, works offline, no App Store or Mac needed.

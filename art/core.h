@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -90,8 +91,10 @@ struct Mat {
   V glow{};                  // emitted light
   float flat = 0, veins = 0, tip = 0; // how the glow is spread: everywhere, in cracks, towards the tip
   float veinF = 5;
+  float stain = 0;           // dark patches in its colour and its glow alike, as on the face of the moon; veinF sets their size
   float snow = 0;            // white settles on anything facing up
   bool eye = false;
+  float deep = 0;            // solid glass: how far you see into it, bent and dyed, past whatever burns inside (Sculpt::inner)
 };
 
 /* ---------- shapes ---------- */
@@ -184,7 +187,8 @@ inline bool portal(const Portal& q, V o, V d, float& t, V& out) {
 /* ---------- a sculpture ---------- */
 
 struct Sculpt {
-  std::vector<Prim> prims; std::vector<float> blend, cutBlend; std::vector<Mat> mats; std::vector<Glow> glows; std::vector<Portal> portals;
+  std::vector<Prim> prims; std::vector<float> blend, cutBlend; std::vector<Mat> mats; std::vector<Glow> glows, inner; std::vector<Portal> portals; // inner: light shut up in glass, which is only seen through it
+  std::shared_ptr<Sculpt> glass; // clear glass round or in front of it: a sculpt of its own, whose materials say how it lets light through (see render)
   V lo{9, 9, 9}, hi{-9, -9, -9};
   Rng rng{7};
   bool mirrorOn = false;
@@ -308,6 +312,7 @@ struct Sculpt {
     blo = lo - V{.35f, .1f, .35f}; V bhi = hi + V{.35f, .7f, .35f}, s = bhi - blo; bs = std::max({s.x, s.y, s.z}) / bakeRes;
     Bx = int(s.x / bs) + 2; By = int(s.y / bs) + 2; Bz = int(s.z / bs) + 2; baked.resize(size_t(Bx) * By * Bz);
     parallel(Bz, [&](int k) { for (int j = 0; j < By; j++) for (int i = 0; i < Bx; i++) baked[(size_t(k) * By + j) * Bx + i] = field(blo + V{i * bs, j * bs, k * bs}); });
+    if (glass) glass->prepare(24);
   }
   static void parallel(int n, const std::function<void(int)>& f) {
     static const int T = getenv("ART_THREADS") ? atoi(getenv("ART_THREADS")) : std::max(1u, std::thread::hardware_concurrency()); std::atomic<int> next{0}; std::vector<std::thread> t;
@@ -411,31 +416,48 @@ inline Image render(const Sculpt& S, const Look& L, const Cam& C, int W, int H, 
         float sx = (x + (s % aa + g.u()) / aa) * 2 - W, sy = H - (y + (s / aa + g.u()) / aa) * 2; sx = sx / H + C.cx; sy = sy / H + C.cy;
         V o = C.eye, d = norm(f * z + r * sx + u * sy);
         if (C.flat) { o = C.eye + r * (sx * C.size) + u * (sy * C.size); d = f; }
+        // Clear glass: what stands behind it is seen through its walls, a little bent, and each wall throws back the lamps and the sky, most where it is seen edge on.
+        // c1 is what one wall lets through, c2 the colour of its thick edges, sheen how strongly it shines, through how much it bends.
+        V veil{}, thru{1, 1, 1}, edge{}; float ahead = 0; auto wall = [&](float at) {
+          const Sculpt& Q = *S.glass; V p = o + d * at; int h = -1; float e = std::max(px, .0015f); Q.full(p, &h); const Mat& m = Q.mats[Q.prims[std::max(h, 0)].mat];
+          float a1 = Q.full(p + V{e, -e, -e}), a2 = Q.full(p + V{-e, -e, e}), a3 = Q.full(p + V{-e, e, -e}), a4 = Q.full(p + V{e, e, e}); V n = norm(V{a1 - a2 - a3 + a4, -a1 - a2 + a3 + a4, -a1 + a2 - a3 + a4}); if (dot(n, d) > 0) n = -n;
+          float nv = clamp(-dot(n, d)), F = (.04f + .96f * std::pow(1 - nv, 5.f)) * m.sheen, thick = .6f / std::max(nv, .12f); V rf = norm(d - n * (2 * dot(d, n))), q = p + n * (S.bs * 2), add = S.clear(q, rf, 2) > 0 ? sky(L, rf) * F : V{};
+          for (auto& l : L.lamps) { V to = l.reach > 0 ? l.at - p : l.dir, ld = norm(to); float gap = l.reach > 0 ? len(to) : 4, dim = l.reach > 0 ? 1 / (1 + gap * gap / (l.reach * l.reach)) : 1, nl = dot(n, ld); if (nl > 0 && dim > .004f) add += l.col * (std::min(F * ggx(n, -d, ld, m.rough * m.rough + l.soft * .07f) * nl, 1.2f) * dim * S.clear(q, ld, std::min(gap, 14.f))); }
+          V let{std::pow(m.c1.x, thick), std::pow(m.c1.y, thick), std::pow(m.c1.z, thick)}; veil += thru * (add + m.c2 * (V{1, 1, 1} - let)); thru = thru * let; edge = n * (m.through * (1 - nv));
+        };
+        if (S.glass) { float at = .01f, front = .01f; int h; if (S.glass->trace(o, d, at, tmax, h, px * .35f) && !(S.trace(o, d, front, at, h, px * .35f) && h >= 0)) { wall(at); o = o + d * at; d = norm(d - edge); ahead = at; } }
         float t = .01f; int hit = -1; bool ok = S.trace(o, d, t, tmax, hit, px * .35f) && hit >= 0, through = false;
+        if (ahead > 0) { float at = px * 8, far = ok ? t : tmax; while (at < far) { float in = -S.glass->full(o + d * at); if (in < px * .3f) { wall(at); break; } at += std::max(in * .8f, px * .5f); } em += veil; if (!ok) cover += 1 - thru.y; }
         V pc; for (auto& q : S.portals) { float tp = ok ? t : tmax; if (portal(q, o, d, tp, pc)) { ok = false; t = tp; through = true; } }
         // Of the ground you see only the dark a body leaves on it: how much of what is above that spot is in the way.
         if (C.floor > -9) if (float dn = dot(d, C.up); dn < -1e-4f) if (float tf = (C.floor - dot(o, C.up)) / dn; tf > 0 && (!ok || tf < t)) {
           ok = false; V p = o + d * tf + C.up * (S.bs * .6f); float shut = 0; for (int k = 0; k < 20; k++) shut += 1 - S.clear(p, norm(C.up + norm(g.ball()) * .98f), 1.6f);
           cover += clamp(shut / 20 * 1.4f - .06f) * smooth(.3f, .02f, S.outside(p)) * .94f;
         }
-        if (through) { cover++; dep += t; em += pc; }
+        if (through) { cover++; dep += t + ahead; em += pc * thru; }
         else if (ok) {
           V p = o + d * t; float e = std::max(px * .6f, .0011f);
           float a1 = S.full(p + V{e, -e, -e}), a2 = S.full(p + V{-e, -e, e}), a3 = S.full(p + V{-e, e, -e}), a4 = S.full(p + V{e, e, e});
           V n = norm(V{a1 - a2 - a3 + a4, -a1 - a2 + a3 + a4, -a1 + a2 - a3 + a4}), v = -d;
           const Prim& q = S.prims[hit]; const Mat& m = S.mats[q.mat]; float al = along(q, p);
-          cover++; dep += t;
+          cover++; dep += t + ahead;
           float mixN = smooth(-.28f, .32f, fbm(p * 3.1f + V{4, 2, 9}, 4)); V c = mix(m.c1, m.c2, mixN); float rough = clamp(m.rough + .12f * noise(p * 11), .08f, 1);
+          const float stain = m.stain > 0 ? 1 - m.stain * smooth(-.05f, .22f, fbm(p * m.veinF, 5)) : 1; c = c * stain;
           if (m.skin == ROCK || m.skin == GROUND) c = c * (.75f + .5f * smooth(-.3f, .4f, noise(p * 17)));
           if (m.snow > 0) c = mix(c, V{.62f, .68f, .8f}, m.snow * smooth(.45f, .8f, n.y + noise(p * 9) * .3f));
           V glow{};
           if (m.eye) glow = L.shadow ? L.eye * (lum(m.glow) * .9f + 2) : m.glow;
           else if (lum(m.glow) > 0) {
             float k = m.flat; if (m.veins > 0) { float w = 1 - std::fabs(noise(p * m.veinF + V{noise(p * m.veinF * 2.1f) * .5f, 0, 0})); k += m.veins * std::pow(w, 46.f) * smooth(-.02f, .4f, noise(p * m.veinF * .4f + V{9, 9, 9})); }
-            if (m.tip > 0) k += m.tip * std::pow(al, 2.2f); glow = m.glow * k;
+            if (m.tip > 0) k += m.tip * std::pow(al, 2.2f); glow = m.glow * (k * stain);
+          }
+          V behind{}; if (m.deep > 0) { // the look goes on into the glass, bends, loses its red first, and comes out into the dark at the back
+            float ci = clamp(-dot(d, n)), st = m.deep / 12, s1 = st * g.u(); V in = d * .667f + n * (.667f * ci - std::sqrt(1 - .445f * (1 - ci * ci))), dye{13, 2.6f, 2.8f};
+            for (int i = 0; i < 12; i++, s1 += st) for (auto& e : S.inner) { V ba = e.b - e.a, pa = p + in * s1 - e.a; float h = clamp(dot(pa, ba) / std::max(dot(ba, ba), 1e-9f)), rad = mix(e.r1, e.r2, h), w = dot2(pa - ba * h) / (rad * rad); if (w < 6) glow += e.hot * V{std::exp(-dye.x * s1), std::exp(-dye.y * s1), std::exp(-dye.z * s1)} * (std::exp(-w * 1.6f) * e.power * st); }
+            behind = sky(L, in) * (c * 2.5f + V{.004f, .012f, .014f});
           }
           if (L.shadow && !m.eye) { float k = .010f + .10f * lum(c); c = V{k * .72f, k * .86f, k * 1.35f}; rough = clamp(rough * .85f, .16f, .8f); glow = mix(L.aura, L.aura2, .25f) * std::min(1.4f, lum(glow) * 1.1f); }
-          V f0 = mix(V{.04f, .04f, .04f}, c, m.metal), df = c * (1 - m.metal), out{}; float a = rough * rough, nv = clamp(dot(n, v)); V p2 = p + n * (S.bs * .75f);
+          V f0 = mix(V{.04f, .04f, .04f}, c, m.metal), df = c * (1 - m.metal), out = behind; float a = rough * rough, nv = clamp(dot(n, v)); V p2 = p + n * (S.bs * .75f);
           for (auto& l : L.lamps) for (int k = 0; k < lightSamples; k++) {
             V to = l.reach > 0 ? l.at + g.ball() * l.soft - p : l.dir + g.ball() * l.soft; float gap = l.reach > 0 ? len(to) : 4, dim = l.reach > 0 ? 1 / (1 + gap * gap / (l.reach * l.reach)) : 1; if (dim < .004f) continue;
             V ld = norm(to); float nl = dot(n, ld), wrap = m.through > 0 ? clamp(-nl) * m.through : 0;
@@ -452,7 +474,7 @@ inline Image render(const Sculpt& S, const Look& L, const Cam& C, int W, int H, 
           }
           // soot and dirt towards the ground, and shadows that melt into the floor
           if (L.hazeDeep > 0) { float most = std::max({out.x, out.y, out.z}); if (most > 3) out = out * (3 / most); } // no stray sparkles in the big pictures
-          col += out; em += glow;
+          col += out * thru; em += glow * thru;
         } else t = tmax;
         // light that hangs in the air: fire, bolts, smoke
         if ((!S.glows.empty() || L.smoke > 0 || L.mistTop > 0) && s % 2 == 0) {
@@ -481,7 +503,7 @@ inline Image render(const Sculpt& S, const Look& L, const Cam& C, int W, int H, 
               }
             }
             if (L.shadow) { float l = lum(fire); fire = mix(L.aura, L.eye, clamp(l * .6f)) * (l * 1.3f); }
-            em += (sum + fire) * (w * N * .5f);
+            em += (sum + fire) * thru * (w * N * .5f);
           }
         }
       }

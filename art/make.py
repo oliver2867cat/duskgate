@@ -1,5 +1,6 @@
 # Renders the game's pictures and saves them in img/ as WebP.
 #   python3 art/make.py creatures [name ...]   every creature, or only the named ones
+#   python3 art/make.py gear [name ...]        what you and your shadows carry, and the hunter with each blade
 #   python3 art/make.py people [name ...]      who you talk to, from the waist up
 #   python3 art/make.py map                    the map tiles, packed into one sheet
 #   python3 art/make.py feet                   where each creature touches the ground (after drawing one again)
@@ -21,6 +22,8 @@ FAMILIES = 'hound candle kiln briar spider stag golem bat boar crow duelist jell
 CROWNS = 'flame thorn stone storm tide final'.split()
 PALE = [('golem', 2), ('jelly', 2), ('spider', 2), ('candle', 1), ('briar', 1), ('golem', 1), ('duelist', 1), ('angler', 1)]  # bosses of the story and their company
 CAST = 'hask maud pell tamsin man'.split()
+BLADES = 'needle foil eelglass thorn shard stage other'.split()
+CARRIED = BLADES + 'kiln cairn flint barnacle moss door pack feather storm lure votive tally bell ember heart eye egg pearl sword spear lid glass cup'.split()
 
 
 def tool(name):
@@ -58,6 +61,12 @@ def creatures(only):
     named = lambda jobs: [j + ('%s-%d-%s' % j[:3],) for j in jobs]
     draw(named(jobs), only)
     draw(named([(k, f, 'fell', '720x480') for k in FAMILIES for f in range(3)] + [(k, f, 'pale-fell', '720x480') for k, f in PALE]), only, lying)
+
+
+def gear(only):
+    jobs = [(k, ('g-' + k, 0, 'wild', '640', 'gear-' + k)) for k in CARRIED]
+    jobs += [(b, ('hunter', f, 'wild-' + b, '720', f'hunter-{f}-wild-{b}')) for f in range(3) for b in BLADES]
+    draw([j for k, j in jobs if not only or k in only], None)
 
 
 def lying(im):
@@ -196,4 +205,4 @@ if __name__ == '__main__':
     os.makedirs(WORK, exist_ok=True)
     os.makedirs(IMG, exist_ok=True)
     what, rest = sys.argv[1], sys.argv[2:]
-    {'creatures': creatures, 'people': people, 'map': tiles, 'scenes': scenes, 'feet': feet}[what](rest)
+    {'creatures': creatures, 'gear': gear, 'people': people, 'map': tiles, 'scenes': scenes, 'feet': feet}[what](rest)

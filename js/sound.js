@@ -45,6 +45,8 @@ export const SOUNDS = {
   call(c, o, b, t) { chord(c, o, t, [110, 165, 220], { dur: 0.95, vol: 0.2, rise: 0.7, type: 'sawtooth', cut: 900 }); air(c, o, b, t, { f: 400, to: 2600, q: 1, dur: 0.95, vol: 0.35, rise: 0.8 }); },
   slip(c, o, b, t) { chord(c, o, t, [330, 262], { dur: 0.36, vol: 0.3, gap: 0.14, type: 'triangle' }); },
   rise(c, o, b, t) { tone(c, o, t, { f: 260, to: 82, dur: 1.1, vol: 0.5, type: 'triangle' }); air(c, o, b, t, { f: 5000, to: 500, q: 0.6, dur: 0.9, vol: 0.45 }); chord(c, o, t + 0.08, [330, 494, 659, 988], { dur: 1.3, vol: 0.16, gap: 0.09, rise: 0.05, type: 'triangle' }); },
+  coin(c, o, b, t) { chord(c, o, t, [1568, 2093, 2637], { dur: 0.26, vol: 0.1, gap: 0.055, type: 'triangle' }); air(c, o, b, t, { f: 5200, to: 3600, q: 2, dur: 0.1, vol: 0.3 }); },
+  find(c, o, b, t) { air(c, o, b, t, { f: 700, to: 5200, q: 0.9, dur: 0.5, vol: 0.45, rise: 0.3 }); chord(c, o, t + 0.16, [392, 587, 784, 1175, 1568], { dur: 1.1, vol: 0.13, gap: 0.075, rise: 0.02, type: 'triangle' }); },
   gate(c, o, b, t) { tone(c, o, t, { f: 300, to: 55, dur: 1, vol: 0.6, rise: 0.03, type: 'triangle' }); air(c, o, b, t, { f: 340, to: 2800, q: 0.8, dur: 0.8, vol: 0.5, rise: 0.42 }); },
   level(c, o, b, t) { chord(c, o, t, [523, 784, 1047], { dur: 0.5, vol: 0.16, gap: 0.08, rise: 0.01, type: 'triangle' }); },
   day(c, o, b, t) { chord(c, o, t, [294, 440, 740], { dur: 1.2, vol: 0.16, rise: 0.02 }); },

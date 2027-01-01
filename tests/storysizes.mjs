@@ -9,7 +9,7 @@ import { beginRaid, storyFoe } from '../js/raid.js';
 import { startBattle } from '../js/battle.js';
 import { newGame, staged, read, sweep, gateOf, LESSONS } from './stage.mjs';
 import { C, R, U } from './see.mjs';
-import { PHONES, EYES, fit, note, report } from './fit.mjs';
+import { PHONES, EYES, fit, fromHome, note, report } from './fit.mjs';
 
 // A long-running campaign with long names in it, so that every line is as long as it gets.
 const LONG = 'Wilhelmina Ott', names = ['Lintel', 'Vesper', 'Encore', 'Remainder', LONG];
@@ -35,7 +35,7 @@ for (const key in GATES) {
   const S = full(); staged(S, `${key}-opens`, 30, { you: LONG, called: 'Bartholomew X' }); read(S); S.raids = 3; const t = gateOf(S, key); put(`${key} region`, map(S, t.i)); t.gate.worn = 45; put(`${key} region again`, map(S, t.i)); put(`${key} map`, map(S, null));
   act(S, { type: 'gate', i: t.i }); S.story.at = null; put(`${key} door`, R.raidView(S)); act(S, { type: 'door', k: 0 }); hear(`${key} meets you`, S); S.story.at = null; for (const intent of ['strike', 'elem', 'sig', 'wind', 'heavy', 'guard', 'toll', 'none']) { S.raid.battle.intent = intent; if (intent === 'toll' && key !== 'bell') continue; put(`${key} fight`, R.raidView(S)); } { const T = structuredClone(S), e = T.raid.battle.enemy, was = e.el; T.raid.battle.intent = 'elem'; if (e.count != null) e.count = 5; for (const beat of [1, 2, 3]) { if (e.beat) e.beat = beat; for (const el of key === 'understudy' ? ['flame', 'thorn', 'stone', 'storm', 'tide'] : [was]) { e.el = el; put(`${key} round ${beat}`, R.raidView(T)); } } Object.assign(e.st, { burn: 2, weak: 2, sunder: 2 }); put(`${key} in a bad way`, R.raidView(T)); }
   S.raid.battle.enemy.st.open = 1; put(`${key} staggered`, R.raidView(S));
-  const T = structuredClone(S); act(T, { type: 'retreat' }); put(`${key} lost`, R.raidView(T)); const e = S.raid.battle.enemy; S.raid.battle.intent = 'none'; e.hp = 1; e.st.shield = 0; act(S, { type: 'move', id: 'strike' }); S.story.at = null; put(`${key} after`, R.raidView(S)); if (S.raid?.phase === 'bind') { S.raid.bind.tries = 1; act(S, { type: 'bind' }); S.story.at = null; put(`${key} bound`, R.raidView(S)); }
+  const T = structuredClone(S); act(T, { type: 'retreat' }); put(`${key} lost`, R.raidView(T)); const e = S.raid.battle.enemy; S.raid.battle.intent = 'none'; e.hp = 1; e.st.shield = 0; act(S, { type: 'move', id: 'strike' }); S.story.at = null; put(`${key} after`, R.raidView(S)); if (S.raid?.phase === 'bind') { S.raid.bind.tries = 1; act(S, { type: 'bind' }); S.story.at = null; } if (S.raid?.phase === 'loot') { put(`${key} leaves something`, R.raidView(S)); act(S, { type: 'keep' }); S.story.at = null; } put(`${key} last page`, R.raidView(S));
 }
 // Everything that can be a boss, full grown, with a word about its next move that is as long as it gets.
 { const S = full(); staged(S, 'bell-opens', 30, {}); read(S); S.raids = 3; act(S, { type: 'gate', i: gateOf(S, 'bell').i }); S.story.at = null; S.raid.idx = S.raid.rooms; S.raid.doors = null; act(S, { type: 'door', k: 0 }); S.story.at = null; const e = S.raid.battle.enemy; for (const k of ['trick', 'pic', 'count', 'beat']) delete e[k];
@@ -56,7 +56,7 @@ if (process.env.ONLY) for (const k of [...lines.keys()]) if (!new RegExp(process
 const port = 4566, server = await serve(port), browser = await chromium.launch(), found = new Map(), list = [...lines];
 await Promise.all(PHONES.map(async ([w, h, bottom]) => {
   const page = await browser.newPage({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }); page.on('pageerror', e => note(found, `error ${e.message}`, `${w}`));
-  await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom } }); await page.route('**/*.webp', r => r.abort()); await page.route('**/sw.js', r => r.abort()); await page.goto(`http://localhost:${port}/`); await page.evaluate(() => document.fonts.ready);
+  await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom } }); await page.route('**/*.webp', r => r.abort()); await page.route('**/sw.js', r => r.abort()); if (bottom) await fromHome(page); await page.goto(`http://localhost:${port}/`); await page.evaluate(() => document.fonts.ready);
   await page.addScriptTag({ content: `window.fit = ${fit}` }).catch(() => {}); await page.evaluate(b => document.body.style.setProperty('--low', b), bottom);
   for (let k = 0; k < list.length; k += 60) for (const [name, f] of await page.evaluate(([list, src, eyes]) => { window.fit ||= (0, eval)(`(${src})`); const app = document.getElementById('app'), out = []; for (const [name, html] of list) { app.innerHTML = html; for (const f of window.fit(eyes)) out.push([name, f]); } return out; }, [list.slice(k, k + 60), String(fit), EYES])) note(found, f, `${name}@${w}x${h}`);
 }));

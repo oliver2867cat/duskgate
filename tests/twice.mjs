@@ -12,7 +12,7 @@ for (const seed of [9, 5]) {
   while (!S.over && S.day < 53) bot.playDay(S, 'keen', () => {
     const R = S.raid; if (S.story.at) return;
     if (R) { if (R.phase !== 'battle' || (R.battle.phase === 'act' && R.battle.enemy.kind === 'boss')) put(R.phase === 'done' && skillDue(S) ? 'skill' : R.phase, S); return; }
-    if (S.report || S.over) return;
+    if (S.report || S.over) return; if (S.waiting) { put('brought', S); return; } // that page comes before all others
     if (S.event && Object.keys(keep).filter(k => k.startsWith('event')).length < 4) put(`event ${S.event.id}`, S);
     if (S.day >= 20 && S.raids === 2 && !S.event) put('map', S); if (S.finale && S.raids) put('last', S);
   });
@@ -22,7 +22,7 @@ const HOUR = 3600e3, away = { at: Date.now() - HOUR }, big = [393, 793], small =
 // what it is, the save, what was on screen, the taps that lead there, the phone
 const jobs = [
   ['title', keep.map, away, [], big], ['title', keep.map, away, [], small], ['title', keep.map, away, [], [375, 647]], ...['battle', 'doors', 'bind'].map(k => [`title before ${k}`, keep[k], away, [], big]),
-  ...Object.keys(keep).filter(k => k.startsWith('event')).map(k => [k, keep[k], {}, [`[data-a*='"event"']`], big]), ['choice of skill', keep.skill, {}, ['text=Back to the map'], big], ['raising', keep.bind, {}, [], big],
+  ...Object.keys(keep).filter(k => k.startsWith('event')).map(k => [k, keep[k], {}, [`[data-a*='"event"']`], big]), ['choice of skill', keep.skill, {}, ['text=Back to the map'], big], ['raising', keep.bind, {}, [], big], ['a find', keep.loot, {}, [], big], ['a find', keep.loot, {}, [], small], ['what they brought', keep.brought, {}, [], big],
   ['map', keep.map, {}, [], big], ['menu', keep.map, {}, ['[aria-label="Menu"]'], big], ['shadows', keep.map, { tab: 'shadows' }, [], big], ['a shadow', keep.map, { tab: 'shadows' }, ['.grid .card'], big], ['a shadow', keep.map, { tab: 'shadows' }, ['.party .card'], small], ['guilds', keep.map, { tab: 'guilds' }, [], big], ['research', keep.map, { tab: 'tech' }, [], big],
   ['your region', rich, { sel: own.i }, [], big], ['building', rich, { sel: own.i }, ['.panel button[data-a*="build"]'], big], ['posting a guard', rich, { sel: own.i }, ['.panel button[data-a*="guard"]'], big], ['a region to claim', rich, { sel: claim.i }, [], big], ['a gate', rich, { sel: gate.i }, [], big],
   ['the Last Gate', keep.last, { sel: keep.last.finale.tile }, [], big], ['going up to it', keep.last, { sel: keep.last.finale.tile }, ['text=Go up to it'], big],

@@ -84,7 +84,7 @@ export function describe(S, o) {
   const w = [];
   if (o.gold) w.push(sign(o.gold, 'gold')); if (o.ess) w.push(sign(o.ess, 'essence')); if (o.ins) w.push(sign(o.ins, 'insight'));
   if (o.points) w.push(many(o.points, 'stat point')); for (const k of ['str', 'vit', 'agi', 'wil']) if (o[k]) w.push(sign(o[k], STATS[k].name));
-  if (o.raids) w.push(`${many(o.raids, 'raid')} today`); if (o.gear) w.push(`${GEAR[o.gear].name} improves by ${o.gears || 1}`); if (o.party) w.push('your party gains a level');
+  if (o.raids) w.push(`${many(o.raids, 'raid')} today`); if (o.gear) w.push(`+${GEAR[o.gear].per * (o.gears || 1)}% to ${GEAR[o.gear].up}`); if (o.party) w.push('your party gains a level');
   if (o.join) w.push(`${SPECIES[o.join.sp].names[o.join.form]} joins you, level ${o.join.lv}, ${o.join.mettle} stars`);
   if (o.build != null) { const t = S.map[o.build], b = workAt(t); w.push(`${BUILDINGS[b.type].name} ${b.lv} at ${t.name}`); }
   if (o.claim != null) w.push(`${S.map[o.claim].name} is yours`); if (o.cede) w.push(`${G(S, o.cede[1])} takes ${S.map[o.cede[0]].name}`);

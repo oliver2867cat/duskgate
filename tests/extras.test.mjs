@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, encodeSave, decodeSave } from '../js/game.js';
-import { newGame } from './stage.mjs';
-import { TWISTS, TEMPER_COST, GEAR, gearCost, absorbCost, rankOf } from '../js/data.js';
+import { newGame, onward } from './stage.mjs';
+import { TWISTS, TEMPER_COST, GEAR, gearCost, absorbCost, rankOf, PIECES } from '../js/data.js';
 import { hunterStats, shadowStats, startBattle, enemyUnit, hunterUnit, shadowUnit } from '../js/battle.js';
 import { EVENTS, optionsOf, describe, possible } from '../js/events.js';
 import * as W from '../js/world.js';
@@ -102,10 +102,10 @@ const boss = (twist, seed = 30, strong = true) => {
   const S = newGame(seed, 'standard'), t = S.map.find(t => t.gate?.first); for (const sp of ['golem', 'crow', 'boar']) add(S, sp, strong ? 40 : 9, 1, true); S.hunter.lv = strong ? 40 : 9;
   Object.assign(t.gate, { first: false, lv: 9, rank: rankOf(9), twist });
   ok(S, { type: 'gate', i: t.i }); const rooms = S.raid.rooms;
-  for (let n = 0; n < 300 && !(S.raid.phase === 'battle' && S.raid.battle.enemy.kind === 'boss'); n++) S.raid.phase === 'doors' ? ok(S, { type: 'door', k: 0 }) : playBattle(S, 'casual');
+  for (let n = 0; n < 300 && !(S.raid.phase === 'battle' && S.raid.battle.enemy.kind === 'boss'); n++) S.raid.phase === 'loot' ? onward(S) : S.raid.phase === 'doors' ? ok(S, { type: 'door', k: 0 }) : playBattle(S, 'casual');
   return { S, R: S.raid, rooms };
 };
-const finish = S => { for (let n = 0; n < 300 && !['bind', 'done'].includes(S.raid.phase); n++) playBattle(S, 'casual'); return S.raid; };
+const finish = S => { for (let n = 0; n < 300 && !['bind', 'done'].includes(S.raid.phase); n++) S.raid.phase === 'loot' ? onward(S) : playBattle(S, 'casual'); return S.raid; };
 
 test('each twist does what its text says', () => {
   for (const k in TWISTS) assert.ok(TWISTS[k].name && TWISTS[k].text && `${TWISTS[k].name}. ${TWISTS[k].text}`.length < 66, `${k} is too long for the panel`);
@@ -125,13 +125,13 @@ test('a boss below 40% health is cornered once', () => {
 
 test('thousands of random taps on the new things never break the game', () => {
   let seed = 7; const r = n => (seed = Math.imul(seed ^ (seed >>> 13), 1597334677) + 12345 | 0, Math.abs(seed) % n);
-  const types = ['send', 'send', 'send', 'send', 'temper', 'gear', 'absorb', 'answer', 'answer', 'party', 'guard', 'release', 'evolve', 'gate', 'door', 'move', 'move', 'move', 'swap', 'bind', 'finish', 'endDay', 'closeReport', 'leave', 'claim'];
+  const types = ['send', 'send', 'send', 'send', 'temper', 'gear', 'absorb', 'answer', 'answer', 'party', 'guard', 'release', 'evolve', 'gate', 'door', 'move', 'move', 'move', 'swap', 'bind', 'wear', 'keep', 'finish', 'endDay', 'closeReport', 'leave', 'claim'];
   let sent = 0;
   for (let g = 0; g < 8; g++) {
     const S = played(g % 5 + 1, [4, 12, 25, 40, 49][g % 5]); S.gold += 20000; S.ess += 20000; for (const sp of ['golem', 'crow', 'boar']) add(S, sp, S.hunter.lv);
     for (let k = 0; k < 4000 && !S.over; k++) {
       const type = S.story.at ? ['next', 'skip', 'choose', 'call', 'gate'][r(5)] : types[r(types.length)]; if (type === 'endDay' && r(6)) continue; if (type === 'release' && r(8)) continue;
-      const gates = S.map.filter(t => t.gate), i = ['send', 'gate'].includes(type) && gates.length && r(5) ? gates[r(gates.length)].i : r(54), id = type === 'move' ? ['strike', 'elem', 'sig', 'guard'][r(4)] : S.shadows[r(S.shadows.length || 1)]?.id ?? 1;
+      const gates = S.map.filter(t => t.gate), i = ['send', 'gate'].includes(type) && gates.length && r(5) ? gates[r(gates.length)].i : r(54), id = type === 'wear' ? [S.raid?.find?.id, ...Object.keys(PIECES)][r(21)] : type === 'move' ? ['strike', 'elem', 'sig', 'guard'][r(4)] : S.shadows[r(S.shadows.length || 1)]?.id ?? 1;
       const out = act(S, { type, i, id, k: type === 'gear' ? ['blade', 'coat', 'banner', 'x'][r(4)] : r(4), boost: !r(2) }); if (type === 'send' && !out.err) sent++;
       const place = [...S.party, ...S.map.flatMap(t => [t.guard, ...(t.gate?.sent || [])]).filter(x => x != null)];
       assert.equal(new Set(place).size, place.length, `a shadow is in two places after ${type}`); for (const p of place) assert.ok(S.shadows.some(s => s.id === p), `${type} left a dangling reference`);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, encodeSave, decodeSave, evolveLevel, techOpen } from '../js/game.js';
-import { newGame, LESSONS } from './stage.mjs';
+import { newGame, onward, LESSONS } from './stage.mjs';
 import { WHEEL, SPECIES, SPECIES_KEYS, beats, beatenBy, LAST_DAY, TECH } from '../js/data.js';
 import { matchup, enemyUnit, shadowUnit, hunterUnit, startBattle, battleAct, expected, moveOf, enemyMove } from '../js/battle.js';
 import { cap } from '../js/raid.js';
@@ -145,7 +145,7 @@ test('the first binding cannot fail, whatever the dice say', () => {
   for (let n = 0; n < 40; n++) {
     const S = newGame(n), t = S.map.find(t => t.gate?.first);
     ok(S, { type: 'gate', i: t.i });
-    for (let k = 0; S.raid.phase !== 'bind' && S.raid.phase !== 'done' && k < 200; k++) S.raid.phase === 'doors' ? ok(S, { type: 'door', k: 0 }) : playBattle(S, 'keen');
+    for (let k = 0; S.raid.phase !== 'bind' && S.raid.phase !== 'done' && k < 200; k++) S.raid.phase === 'loot' ? onward(S) : S.raid.phase === 'doors' ? ok(S, { type: 'door', k: 0 }) : playBattle(S, 'keen');
     if (S.raid.phase === 'done') continue;
     while (S.raid.phase === 'bind') ok(S, { type: 'bind' });
     assert.equal(S.shadows.length, 1);
@@ -213,7 +213,7 @@ test('anyone who only taps the first button still wins the first gate', () => {
     let lost = 0;
     for (let seed = 1; seed <= 120; seed++) {
       const S = newGame(seed, level); act(S, { type: 'gate', i: S.map.filter(t => t.gate?.first)[seed % 3].i });
-      for (let n = 0; n < 200 && !['bind', 'done'].includes(S.raid.phase); n++) act(S, S.story.at ? { type: 'next' } : S.raid.phase === 'doors' ? { type: 'door', k: 0 } : { type: 'move', id: 'strike' });
+      for (let n = 0; n < 200 && !['bind', 'done'].includes(S.raid.phase); n++) act(S, S.story.at ? { type: 'next' } : S.raid.phase === 'loot' ? { type: 'wear', id: S.raid.find.id } : S.raid.phase === 'doors' ? { type: 'door', k: 0 } : { type: 'move', id: 'strike' });
       if (S.raid.phase !== 'bind') lost++;
     }
     assert.ok(lost <= 2, `${level}: lost ${lost} of 120`);

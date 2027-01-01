@@ -28,6 +28,8 @@ export function read(S, want = {}, most = 60) {
   assert.ok(seen.length < most, `${id} never ends`);
   return seen;
 }
+// Puts what was just found away, so that a raid goes on.
+export const onward = S => { if (S.raid?.phase === 'loot') { const r = act(S, { type: 'keep' }); assert.equal(r.err, undefined); } return S; };
 // Walks through a raid by making every foe fall at a touch, up to the point where it is over. `keep` binds the boss.
 export function sweep(S, keep = false) {
   const go = a => { const r = act(S, a); assert.equal(r.err, undefined, `${JSON.stringify(a)}: ${r.err}`); return r; };
@@ -35,6 +37,7 @@ export function sweep(S, keep = false) {
     if (S.story.at) { read(S); continue; }
     const R = S.raid;
     if (R.phase === 'doors') go({ type: 'door', k: 0 });
+    else if (R.phase === 'loot') go({ type: 'keep' });
     else if (R.phase === 'bind') { if (keep) { R.bind.sure = true; R.bind.tries = 1; go({ type: 'bind', boost: false }); } else go({ type: 'leave' }); }
     else if (R.battle.phase === 'replace') go({ type: 'swap', k: R.party.findIndex(u => u.hp > 0) });
     else { const B = R.battle, u = B.party[B.lead]; B.enemy.hp = 1; B.enemy.st.shield = 0; B.enemy.st.dodge = 0; B.enemy.spd = 0; u.st.stun = 0; go({ type: 'move', id: 'strike' }); }

@@ -6,7 +6,7 @@ import { SPECIES, SPECIES_KEYS, ELEMENTS, TWISTS } from '../js/data.js';
 import { GATES, SCENES, DOORS } from '../js/script.js';
 import * as W from '../js/world.js';
 import * as bot from './bot.mjs';
-import { newGame, read, gateOf, staged } from './stage.mjs';
+import { newGame, read, gateOf, staged, onward } from './stage.mjs';
 import { U, R, words, buttons } from './see.mjs';
 
 const ok = (S, a) => { const r = act(S, a); assert.equal(r.err, undefined, `${JSON.stringify(a)}: ${r.err}`); return r; };
@@ -34,7 +34,7 @@ test('two ways on are never the same, and nothing in a gate is met twice', () =>
     for (let n = 0; S.raid.phase === 'doors' && S.raid.idx < S.raid.rooms && n < 9; n++) {
       const [a, b] = cards(S), d = S.raid.doors; assert.notEqual(a, b, `level ${lv}, seed ${seed}`); assert.ok(!d[0].sp || d[0].sp !== d[1].sp, 'nor the same beast twice');
       for (const x of d) if (x.sp) { assert.notEqual(x.sp, end, 'what waits at the end keeps for the end'); assert.ok(!met.includes(x.sp), `${x.sp} again`); }
-      const k = seed % 2; if (d[k].sp) met.push(d[k].sp); ok(S, { type: 'door', k }); win(S); rooms++;
+      const k = seed % 2; if (d[k].sp) met.push(d[k].sp); ok(S, { type: 'door', k }); win(S); onward(S); rooms++;
     }
   }
   assert.ok(rooms > 500, `${rooms}`);
@@ -73,7 +73,7 @@ test('every beast has a last door of its own, and every element a way in', () =>
 });
 
 test('the first gate shuts behind you, and something large breathes at the end of it', () => {
-  const S = newGame(6), t = S.map.find(t => t.gate); ok(S, { type: 'gate', i: t.i }); assert.match(log(S), /^The gate shuts behind you\. Choose a way in\.$/); S.raid.idx = S.raid.rooms; S.raid.doors = null; assert.match(log(S), /Something large is breathing behind it/);
+  const S = newGame(6), t = S.map.find(t => t.gate); ok(S, { type: 'gate', i: t.i }); assert.match(log(S), /^The gate shuts behind you\. Beat a beast, and you take what it carries\. Choose a way in\.$/); S.raid.idx = S.raid.rooms; S.raid.doors = null; assert.match(log(S), /Something large is breathing behind it/);
 });
 
 test('a wall and a battlefield are no gate', () => {
@@ -128,7 +128,7 @@ test('the bag heals whoever still stands, each time a crown breaks', () => {
 
 test('whoever is halfway through the two old rooms of the Last Gate can go on', () => {
   for (const idx of [0, 1]) {
-    const S = chair(); Object.assign(S.raid, { rooms: 2, idx, doors: [0, 1].map(k => ({ type: 'elite', sp: ['crow', 'boar'][k], lv: S.raid.lv - 2 })) }); const V = validSave(JSON.parse(JSON.stringify(S))); assert.ok(V); assert.match(words(R.raidView(V)), /Elite/);
+    const S = chair(); Object.assign(S.raid, { rooms: 2, idx, doors: [0, 1].map(k => ({ type: 'elite', sp: ['crow', 'boar'][k], lv: S.raid.lv - 2 })) }); const V = validSave(JSON.parse(JSON.stringify(S))); assert.ok(V); assert.match(words(R.raidView(V)), /elite/i);
     ok(V, { type: 'door', k: 0 }); win(V); for (let n = 0; n < 4 && V.raid.phase === 'doors'; n++) { words(R.raidView(V)); ok(V, { type: 'door', k: 0 }); } while (V.story.at) read(V); assert.equal(V.raid.battle.enemy.crown, 3);
   }
 });
@@ -146,7 +146,7 @@ test('what a gate of the story taught you comes back in others, and never before
 test('such a gate says what its boss does, and its boss does it', () => {
   for (const k in AFTER) {
     const S = strong(7); S.story.shut = Object.values(AFTER); const t = near(S); t.gate = null; W.openGate(S, t, 20, 'boar', 9); t.gate.twist = k; assert.ok(words(U.panel(S, t.i)).includes(`${TWISTS[k].name}. ${TWISTS[k].text}`)); ok(S, { type: 'gate', i: t.i }); assert.ok(log(S).startsWith(`${TWISTS[k].name}. ${TWISTS[k].text}`));
-    while (S.raid.idx < S.raid.rooms) { ok(S, { type: 'door', k: 0 }); assert.ok(!S.raid.battle?.enemy.trick, 'only the one at the end has learned it'); win(S); } ok(S, { type: 'door', k: 0 }); const e = S.raid.battle.enemy; assert.equal(e.kind, 'boss'); assert.equal(e.trick, k); assert.match(R.raidView(S), /class="trick"/);
+    while (S.raid.idx < S.raid.rooms) { ok(S, { type: 'door', k: 0 }); assert.ok(!S.raid.battle?.enemy.trick, 'only the one at the end has learned it'); win(S); onward(S); } ok(S, { type: 'door', k: 0 }); const e = S.raid.battle.enemy; assert.equal(e.kind, 'boss'); assert.equal(e.trick, k); assert.match(R.raidView(S), /class="trick"/);
     if (k === 'turn') for (let n = 0; n < 4; n++) { S.raid.battle.enemy.hp = S.raid.battle.enemy.max; for (const u of S.raid.party) u.hp = u.max; ok(S, { type: 'move', id: 'guard' }); } if (k === 'turn') assert.notEqual(S.raid.battle.enemy.sp, 'boar', 'it has turned');
     const had = { ...S.raid.loot }, lv = S.raid.battle.enemy.lv; win(S); assert.equal(S.raid.bind.sp, 'boar', 'what gets up is what stood in the gate'); if (/Double loot/.test(TWISTS[k].text)) assert.equal(S.raid.loot.gold, 2 * (had.gold + Math.round((6 + lv * .9) * 3))); if (/3 stars/.test(TWISTS[k].text)) assert.ok(S.raid.bind.mettle >= 3); if (/Triple essence/.test(TWISTS[k].text)) assert.equal(S.raid.loot.ess, 3 * (had.ess + Math.round((2 + lv * .3) * 3)));
   }

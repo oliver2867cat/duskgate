@@ -7,11 +7,11 @@ import { SCENES, GATES, WHO, CHAPTERS, ENDINGS } from '../js/script.js';
 import { EVENTS } from '../js/events.js';
 import * as Y from '../js/story.js';
 import { beginRaid, storyFoe, storyPic } from '../js/raid.js';
-import { formFor } from '../js/world.js';
+import { formFor, canReach } from '../js/world.js';
 import { FEET } from '../js/feet.js';
 import { SKILLS, TWISTS, SPECIES, rankOf } from '../js/data.js';
 import { TURNS } from '../js/battle.js';
-import { newGame, staged, read, sweep, gateOf } from './stage.mjs';
+import { newGame, staged, read, sweep, onward, gateOf } from './stage.mjs';
 import { U, R, C, words, buttons, pictures } from './see.mjs';
 
 const ok = (S, a) => { const r = act(S, a); assert.equal(r.err, undefined, `${JSON.stringify(a)}: ${r.err}`); return r; };
@@ -143,14 +143,14 @@ test('whoever comes on in the middle of a fight stands on the floor like everybo
 test('nobody loses a shadow by one tap, whether there is room for it or not', () => {
   for (const full of [false, true]) {
     const S = newGame(5); S.stats.bound = 1; S.story.done.push('first'); if (full) while (S.shadows.length < 8) add(S, 'boar'); ok(S, { type: 'gate', i: S.map.find(t => t.gate?.first).i });
-    for (let n = 0; S.raid.phase !== 'bind' && n < 60; n++) { if (S.raid.phase === 'doors') ok(S, { type: 'door', k: 0 }); else { const B = S.raid.battle; Object.assign(B.enemy, { hp: 1, spd: 0 }); B.enemy.st.dodge = 0; B.intent = 'none'; ok(S, { type: 'move', id: 'strike' }); } }
+    for (let n = 0; S.raid.phase !== 'bind' && n < 60; n++) { if (S.raid.phase === 'loot') { look(R.raidView(S)); onward(S); } else if (S.raid.phase === 'doors') ok(S, { type: 'door', k: 0 }); else { const B = S.raid.battle; Object.assign(B.enemy, { hp: 1, spd: 0 }); B.enemy.st.dodge = 0; B.intent = 'none'; ok(S, { type: 'move', id: 'strike' }); } }
     assert.deepEqual(buttons(R.raidView(S)).find(b => b.says === 'Let it go').a, { ui: 'sheet', type: 'leave' }, full ? 'no room for it' : 'room for it'); const ask = U.sheet(S, { type: 'leave' }, {}); assert.match(words(ask), /gone for good/); assert.match(words(ask), /Keep trying/);
-    if (full) { Object.assign(S.raid.bind, { sure: true, tries: 1 }); ok(S, { type: 'bind', boost: false }); assert.deepEqual(buttons(R.raidView(S)).find(b => b.says === 'Let it go').a, { ui: 'sheet', type: 'leave' }); const now = words(U.sheet(S, { type: 'leave' }, {})); assert.match(now, /gone for good/); assert.doesNotMatch(now, /Keep trying|tries/); for (const b of buttons(R.raidView(S)).filter(b => b.a?.type === 'release')) assert.equal(b.a.ui, 'sheet', 'nobody goes by one tap either'); }
+    if (full) { Object.assign(S.raid.bind, { sure: true, tries: 1 }); ok(S, { type: 'bind', boost: false }); const name = SPECIES[S.raid.bind.sp].names[0]; assert.deepEqual(buttons(R.raidView(S)).find(b => b.says === `Let ${name} go`).a, { ui: 'sheet', type: 'leave' }, 'it says which one'); const now = words(U.sheet(S, { type: 'leave' }, {})); assert.match(now, new RegExp(`Let ${name} go\\?`)); assert.match(now, /gone for good/); assert.doesNotMatch(now, /Keep trying|tries/); for (const b of buttons(R.raidView(S)).filter(b => b.a?.type === 'release')) assert.equal(b.a.ui, 'sheet', 'nobody goes by one tap either'); }
   }
 });
 
 test('a gate of the story says how long it waits, and the Last Gate which try is the last', () => {
-  const S = staged(newGame(4), 'warden-opens', 7); read(S); const t = gateOf(S, 'warden'); assert.match(words(U.panel(S, t.i)), /never bursts.* until day 60/);
+  const S = staged(newGame(4), 'warden-opens', 7); read(S); const t = gateOf(S, 'warden'); assert.match(words(U.panel(S, t.i)), /waits for you until day 60/);
   const T = staged(newGame(4), 'end', 59); T.story.at = null; T.finale = { tile: T.map.find(t => t.land && t.owner === -1 && !t.gate).i, tries: 1 }; T.raids = 2; const panel = () => words(U.panel(T, T.finale.tile)); assert.match(panel(), /Losing ends the day but not the campaign/); T.day = 60; assert.match(panel(), /last day.* it is over/); assert.doesNotMatch(panel(), /not the campaign/);
   for (const day of [59, 60]) { const X = structuredClone(T); X.day = day; X.story.done.push('supper', 'enter'); ok(X, { type: 'final' }); assert.equal(/The gate stays open/.test(words(R.retreatSheet(X))), day < 60, 'leaving'); ok(X, { type: 'retreat' }); assert.equal(/come back by day 60/.test(words(R.raidView(X))), day < 60, 'losing'); }
 });
@@ -244,8 +244,17 @@ test('every sheet has a name for whoever has it read to them, and so has every b
 });
 
 test('what your shadow explains in a fight stays in sight while it explains it', () => {
-  const S = newGame(5); ok(S, { type: 'gate', i: S.map.find(t => t.gate?.first).i }); for (let n = 0; !S.story.at && n < 60; n++) ok(S, S.raid.phase === 'doors' ? { type: 'door', k: 0 } : { type: 'move', id: 'strike' }); assert.equal(S.story.at?.id, 'swing');
+  let S; for (let seed = 1; !S?.story.at && seed < 20; seed++) { S = newGame(seed); ok(S, { type: 'gate', i: S.map.find(t => t.gate?.first).i }); for (let n = 0; !S.story.at && !['bind', 'done'].includes(S.raid.phase) && n < 60; n++) ok(S, S.raid.phase === 'loot' ? { type: 'keep' } : S.raid.phase === 'doors' ? { type: 'door', k: 0 } : { type: 'move', id: 'strike' }); } assert.equal(S.story.at?.id, 'swing');
   const html = look(C.sceneView(S)), foe = S.raid.battle.enemy; assert.deepEqual(root(html), { type: 'next' }); assert.deepEqual([...new Set(buttons(html).map(b => b.a.type))].sort(), ['next', 'skip'], 'the fight waits');
   assert.match(html, /class="poise"/); assert.match(words(html), /Next: Heavy blow/); assert.ok(words(html).includes(foe.name)); assert.ok(words(html).includes('Your shadow')); assert.ok(words(html).includes(Y.view(S).text)); assert.ok(pictures(html).some(p => p.includes(`${foe.sp}-`)), 'and who it is about'); assert.ok(!pictures(html).some(p => /who-/.test(p)), 'nobody stands in front of it');
   while (S.story.at) ok(S, { type: 'next' }); assert.equal(S.raid.phase, 'battle'); assert.ok(buttons(R.raidView(S)).some(b => b.a?.type === 'move'));
+});
+
+test('on a narrow card a long name folds where its two words meet, on whichever page it is', () => {
+  const S = newGame(4); S.hunter.lv = 40; let id = 200; for (const sp in SPECIES) for (const form of [0, 1, 2]) S.shadows.push({ id: id++, sp, form, lv: 20, xp: 0, mettle: 1 }); S.party = [200, 201, 202]; const t = S.map.find(t => t.gate && !t.gate.story && canReach(S, t));
+  const wide = ['Lampwraith', 'Beaconlord', 'Hedgeknight', 'Thornregent', 'Burrspinner', 'Bramblewidow', 'Rootmatron', 'Quarrytusk', 'Mountainmaw', 'Thunderduke', 'Stormcrown']; // wider than a card on the smallest phone
+  for (const n of wide) assert.ok(Object.values(SPECIES).some(s => s.names.includes(n)), n);
+  const pages = { shadows: U.shadowsView(S), send: U.sheet(S, { type: 'send', i: t.i }, {}), 'hand out': U.offer(S, 'sword', S.shadows.map(s => s.id), { type: 'keep' }) };
+  for (const [page, html] of Object.entries(pages)) for (const [, name] of html.matchAll(/class="n">([^<]*)</g)) if (wide.includes(name.replace('\u00ad', ''))) assert.match(name, /^[A-Z][a-z]{3,}\u00ad[a-z]{3,}$/, `${page}: ${name}`);
+  for (const [page, html] of Object.entries(pages)) assert.ok(html.includes('Bramble\u00adwidow'), page); S.shadows[3].name = 'Brambleheart'; assert.ok(U.shadowsView(S).includes('Brambleheart'), 'a name you gave is left as you wrote it');
 });

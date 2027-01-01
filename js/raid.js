@@ -1,8 +1,8 @@
 // Raids: doors, rooms, loot, experience and raising a fallen boss.
-import { SPECIES, SPECIES_KEYS, GUILDS, LEVELS, FOES, TWISTS, CROWN, KEEP_UP, TEACH, LAST_DAY, rankOf } from './data.js';
+import { SPECIES, SPECIES_KEYS, GUILDS, LEVELS, FOES, TWISTS, CROWN, KEEP_UP, TEACH, LAST_DAY, PIECES, PRIZES, ELITE, SPRING, ARMOURY, pieceOf, orbOf, oneOfAKind, rankOf } from './data.js';
 import { rnd, int, pick, chance, shuffle, weighted } from './rng.js';
-import { xpNeed, levelUp, hunterUnit, shadowUnit, hunterStats, shadowStats, enemyUnit, teach, startBattle, battleAct, manaMax, bump, deed } from './battle.js';
-import { formFor, gateLevel, owned, rivalOf, like, touches } from './world.js';
+import { xpNeed, levelUp, hunterUnit, shadowUnit, hunterStats, shadowStats, enemyUnit, teach, startBattle, battleAct, manaMax, bump, deed, on } from './battle.js';
+import { formFor, gateLevel, owned, rivalOf, like, touches, wanted, inUse, carried } from './world.js';
 import { GATES, DOORS } from './script.js';
 
 const has = (S, t) => S.tech.done.includes(t);
@@ -25,7 +25,7 @@ export function beginRaid(S, kind, t) {
   R.lead = R.party.length > 1 ? 1 : 0;
   S.raid = R;
   for (const u of R.party) { const s = backed(S, { hp: u.max, atk: u.atk }); u.hp = u.max = s.hp; u.atk = s.atk; }
-  advance(S);
+  plan(S); advance(S);
 }
 export const sovereignLevel = S => FOES.king + Math.min(8, Math.floor(S.dread / 5));
 // Your land stands behind you at the Last Gate, and goes on doing so after a level.
@@ -43,17 +43,53 @@ export function muster(S) {
 }
 export const list = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
+// Which pair of doors in here has gear behind both: one if it has been a while, and the first one in every raid as long as one of your places has nothing at all.
+const nothingFor = (S, slot) => !Object.keys(S.hunter.found).some(k => PIECES[k].slot === slot), lacks = S => Object.keys(S.hunter.worn).some(k => nothingFor(S, k));
+function plan(S) {
+  const R = S.raid, due = lacks(S) || S.day - (S.last || 0) > ARMOURY.days || chance(S, ARMOURY.odds); if (!R.rooms || R.kind === 'final') return;
+  R.gearAt = !due ? -1 : lacks(S) ? 0 : int(S, 0, R.rooms - 1);
+}
+// Behind every door is somebody new: nobody you have seen in here, and not the one at the end. The two never share an element, and sooner or later one shares its.
 function makeDoors(S) {
   const R = S.raid, met = R.met ||= [];
   if (R.kind === 'final') { R.doors = [{ type: 'rope' }, { type: 'bag' }]; return; } // nobody is in the way. Two people left something here for you.
-  // Behind every door is somebody new: nobody you have seen in here, and not the one at the end. Half of the first ones share its element.
-  const foe = () => { const sp = weighted(S, SPECIES_KEYS.map(k => [k, k === R.sp || met.includes(k) ? 0 : SPECIES[k].el === SPECIES[R.sp].el ? 6 : 1])); met.push(sp); return sp; };
-  const one = other => {
-    const type = weighted(S, [['fight', 62], ['elite', R.lv > 4 ? 18 : 0], ['spring', other === 'spring' ? 0 : R.idx ? 10 : 3], ['cache', other === 'cache' ? 0 : 11]]);
-    return { type, ...(type === 'fight' || type === 'elite' ? { sp: foe(), lv: Math.max(1, R.lv - 2 + int(S, -1, 1)) } : {}) };
+  const el = k => SPECIES[k].el, may = other => SPECIES_KEYS.filter(k => k !== R.sp && !met.includes(k) && el(k) !== (other && el(other.sp))), some = (list, w) => weighted(S, list.map(k => [k, w(k) * (el(k) === el(R.sp) ? 3 : 1)]));
+  const beast = (type, sp, prize) => { const lv = R.first ? 1 : Math.max(1, R.lv - 2 + int(S, -1, 1)); met.push(sp); return { type, sp, lv, prize: prize(lv) }; };
+  const gear = id => () => ({ k: 'gear', id, rank: R.rank }), sum = (k, n = 1) => lv => ({ k, n: Math.round((PRIZES[k][0] + PRIZES[k][1] * lv) * n) });
+  const elite = (other, k) => { const sp = some(may(other), k => { const orb = orbOf(el(k)); return inUse(S, orb) && wanted(S, orb, R.rank) ? ARMOURY.used : 2; }), orb = orbOf(el(sp)); return beast('elite', sp, S.shadows.length && wanted(S, orb, R.rank) && chance(S, ELITE.orb) ? gear(orb) : sum(k, ELITE.times)); };
+  const kinds = shuffle(S, Object.keys(PRIZES)), tough = R.lv >= ELITE.from;
+  // Gear against gear, for two different places. If there is only one thing left that would be any use, it stands beside somebody harder with more.
+  const slot = k => PIECES[pieceOf(k)].slot, fits = (other, f = () => true) => may(other).filter(k => wanted(S, pieceOf(k), R.rank) && f(k)), love = k => nothingFor(S, slot(k)) ? ARMOURY.empty : inUse(S, pieceOf(k)) ? ARMOURY.used : 1;
+  const armoury = () => {
+    const bare = nothingFor(S, 'blade'), all = fits(), blades = bare ? all.filter(k => slot(k) === 'blade') : []; if (!all.length) return null;
+    if (blades.includes('spider') && all.includes('crab') && nothingFor(S, 'blade') && !('barnacle' in S.hunter.found)) return [beast('fight', 'spider', gear('needle')), beast('fight', 'crab', gear('barnacle'))]; // the first choice there is
+    const one = some(blades.length ? blades : all, love), rest = fits({ sp: one }, k => slot(k) !== slot(one)); if (!rest.length && !tough) return null;
+    const a = beast('fight', one, gear(pieceOf(one))), two = rest.length && some(rest, love); return [a, two ? beast('fight', two, gear(pieceOf(two))) : elite(a, kinds[0])];
   };
-  if (R.first) { R.doors = [{ type: 'fight', sp: foe(), lv: 1 }, { type: 'cache' }]; return; }
-  const a = one(); R.doors = [a, one(a.type)];
+  const hurt = R.idx && R.party.some(u => u.hp < u.max * SPRING.under);
+  let two = (R.gearAt ?? (lacks(S) ? R.idx : -1)) === R.idx && armoury();
+  if (!two && hurt && tough && chance(S, SPRING.chance)) two = [{ type: 'spring' }, elite(null, kinds[0])];
+  if (!two) { const a = tough && chance(S, ELITE.chance) ? elite(null, kinds[0]) : beast('fight', some(may(), () => 1), sum(kinds[0])); two = [a, beast('fight', some(may(a), () => 1), sum(kinds[1]))]; }
+  R.doors = chance(S, 0.5) ? two : two.reverse();
+}
+
+/* ---------- what beasts carry ---------- */
+
+// It is yours the moment the beast falls, whatever becomes of the raid. What you have already has become a better one.
+function take(S, { id, rank }, from) {
+  const R = S.raid, was = S.hunter.found[id]; if (oneOfAKind(id)) rank = rankOf(S.hunter.lv);
+  S.hunter.found[id] = rank; S.last = S.day; R.find = { id, rank, from, ...(was >= 0 ? { was } : {}) }; (R.got ||= []).push({ id, rank }); R.phase = 'loot'; dress(S);
+}
+// What a boss carried waits until its shadow has got up, or is gone for good.
+export function spoils(S) { const R = S.raid, l = R.left; delete R.left; if (l) take(S, l, l.from); else R.phase = 'done'; }
+// You have seen what it is, and somebody has it or nobody does. Then the raid goes on, if there is any of it left.
+export function seen(S) { const R = S.raid; delete R.find; if (R.won) R.phase = 'done'; else advance(S); }
+// Everybody as strong as what you wear now makes them, and with whatever you gave them.
+export function dress(S) {
+  for (const u of S.raid.party) {
+    const sh = S.shadows.find(s => s.id === u.ref); delete u.holds; if (sh?.holds) u.holds = sh.holds;
+    if (sh || u.ref === 'hunter') fit(u, backed(S, sh ? shadowStats(S, sh) : hunterStats(S)));
+  }
 }
 
 /* ---------- experience ---------- */
@@ -72,13 +108,16 @@ export function giveXp(S, unit, amount, ups) {
     refresh(unit, backed(S, shadowStats(S, sh)), sh.lv);
   }
 }
-function refresh(u, s, lv) {
-  if (u.lv === lv) return;
+function refresh(u, s, lv) { if (u.lv !== lv) { u.lv = lv; fit(u, s); } }
+function fit(u, s) {
   const k = s.hp / u.max || 1;
-  u.lv = lv; u.max = s.hp; u.hp = u.hp > 0 ? Math.max(1, Math.min(s.hp, Math.round(u.hp * k))) : 0;
+  u.max = s.hp; u.hp = u.hp > 0 ? Math.max(1, Math.min(s.hp, Math.round(u.hp * k))) : 0;
   u.atk = s.atk; u.def = s.def; u.spd = s.spd;
 }
-const XP = { fight: 0.1, elite: 0.17, boss: 0.23, sovereign: 0.5 };
+// The deepwater lamp finds more of everything but insight.
+export const haul = (S, k, n) => Math.round(n * (k === 'ins' ? 1 : 1 + on(S, 'lure') / 100));
+const gain = (S, k, n) => { S.raid.loot[k] += n = haul(S, k, n); return n; };
+const XP = { fight: 0.08, elite: 0.14, boss: 0.23, sovereign: 0.5 };
 
 function onKill(S) {
   return (e, ev) => {
@@ -86,7 +125,7 @@ function onKill(S) {
     for (const u of R.party) giveXp(S, u, u.hp > 0 ? amount : Math.round(amount * 0.5), ups);
     const by = R.party[R.battle.lead].ref; deed(S, by, 'kills'); if (e.kind === 'boss' || e.kind === 'sovereign') deed(S, by, 'bosses');
     const k = { fight: 1, elite: 2.2, boss: 3, sovereign: 6 }[e.kind];
-    R.loot.gold += Math.round((6 + e.lv * 0.9) * k); R.loot.ess += Math.round((2 + e.lv * 0.3) * k);
+    if (!R.prize) { gain(S, 'gold', (6 + e.lv * 0.9) * k); gain(S, 'ess', (2 + e.lv * 0.3) * k); } // what stands behind a door has what the door says, and nothing else
     if (e.kind === 'boss') R.loot.ins += Math.round(3 + e.lv * 0.2);
     if (R.twist && e.kind === 'boss' && !R.battle.queue.length) { const x = TWISTS[R.twist].loot; for (const w in x) R.loot[w] *= x[w]; }
     ev.push({ t: 'xp', ups });
@@ -106,13 +145,13 @@ export function openDoor(S, k) {
   if (R.idx >= R.rooms) { bossRoom(S); return { ev }; }
   const d = R.doors?.[k];
   if (!d) return { err: 'No such door.' };
-  R.idx++;
-  if (d.type === 'fight' || d.type === 'elite') { const e = enemyUnit(S, d.sp, formFor(d.lv), d.lv, d.type); if (R.first && !S.shadows.length) soften(e, 0.46, 0.48); fight(S, [e]); return { ev }; }
+  R.idx++; if (d.prize) R.prize = d.prize;
+  if (d.type === 'fight' || d.type === 'elite') { const e = enemyUnit(S, d.sp, formFor(d.lv), d.lv, d.type); if (R.first && !S.shadows.length) soften(e, 0.46, 0.4); fight(S, [e]); return { ev }; }
   if (d.type === 'rope' || d.type === 'bag') { R.took = d.type; R.note = DOORS.final[d.type](S.story.done.includes('bell-opens')); advance(S); return { ev }; }
   if (d.type === 'spring') {
-    for (const u of R.party) if (u.hp > 0) u.hp = Math.min(u.max, Math.round(u.hp + u.max * 0.4));
-    R.mana = manaMax(S); R.note = 'A clear spring. The party heals 40% and your mana is full.';
-  } else {
+    const down = R.party.some(u => u.hp <= 0); for (const u of R.party) u.hp = Math.min(u.max, Math.round(u.hp + u.max * SPRING.heal));
+    R.mana = manaMax(S); R.note = `A clear spring. Everyone heals ${SPRING.heal * 100}%${down ? ', whoever was down gets up,' : ''} and your mana is full.`;
+  } else { // a cache, from the days when there was something to be had for nothing
     const ins = chance(S, 0.4), n = ins ? Math.round(5 + R.lv * 0.4) : Math.round(18 + R.lv * 2);
     if (ins) R.loot.ins += n; else R.loot.gold += n;
     R.note = `A forgotten cache: ${n} ${ins ? 'insight' : 'gold'}.`;
@@ -149,7 +188,7 @@ function bossRoom(S) {
   let name = null;
   if (R.rival) name = `Captain of ${GUILDS[rivalOf(S, R.rival).key].name}`;
   const e = enemyUnit(S, R.sp, formFor(R.lv), R.lv, 'boss');
-  if (R.first) soften(e, ...(S.shadows.length ? [0.52, 0.7] : [0.4, 0.44]));
+  if (R.first) soften(e, 0.7, S.shadows.length ? 0.7 : 0.36);
   if (name) e.keeper = name;
   if (R.twist === 'hoard') e.max = e.hp = Math.round(e.max * 1.25);
   const w = TWISTS[R.twist]; if (w?.hp) { const crown = R.twist === 'crown', way = !crown ? R.twist : CROWN.ways[R.way] ? R.way : 'tally'; teach(e, way); e.max = e.hp = Math.round(e.max * w.hp * (crown ? CROWN.hp[way] : 1)); if (w.hold) e.hold = true; if (w.swing) e.swing = w.swing; if (w.pips) e.pip = e.pips = w.pips; }
@@ -167,8 +206,8 @@ export function raidAct(S, a) {
   if (out.res === 'lost') lose(S);
   return out;
 }
-function won(S) {
-  const R = S.raid, e = R.battle.enemy, h = R.party[0];
+function won(S, ev) {
+  const R = S.raid, e = R.battle.enemy, h = R.party[0], p = R.prize; delete R.prize;
   if (h.hp <= 0) h.hp = 1;
   R.battle = null;
   if (e.kind === 'boss' || e.kind === 'sovereign') return bossDown(S, e);
@@ -176,6 +215,8 @@ function won(S) {
   for (const u of R.party) if (u.hp > 0) u.hp = Math.min(u.max, Math.round(u.hp + u.max * k));
   R.mana = Math.min(manaMax(S), R.mana + 2);
   R.note = null;
+  if (p?.k === 'gear') return take(S, p, e.name);
+  if (p) ev.push({ t: 'prize', k: p.k, n: gain(S, p.k, p.n) });
   advance(S);
 }
 function pay(S, share = 1) {
@@ -188,16 +229,18 @@ function bossDown(S, e) {
   R.won = true; R.note = null;
   S.stats.raids++; if (R.kind !== 'final') (S.beaten ||= {})[R.sp] = S.day; // it stays away for a while
   if (R.kind === 'gate') {
-    t.gate = null; S.stats.gates[R.rank]++; bump(S, 'clear');
+    const own = carried(S, t.gate); t.gate = null; S.stats.gates[R.rank]++; bump(S, 'clear');
     if (R.story) { S.story.shut.push(R.story); S.hunter.points += R.points = 2; }
     const r = rivalOf(S, t.owner);
     if (r) { like(r, 10); R.note = `${GUILDS[r.key].name} will remember this.`; }
     if (R.twist === 'crown' && S.crown?.won < CROWN.most) { const n = ++S.crown.won; R.note = `${n === 1 ? 'You take the splinter out of its crown.' : n < CROWN.most ? `That is your ${['second', 'third', 'fourth'][n - 2]} splinter.` : 'That is the fifth splinter, and there are no more.'} The Dusk Sovereign has ${Math.round(n * CROWN.cut * 100)}% less health.`; }
+    const star = on(S, 'votive') ? 1 : 0;
     R.bind = { sp: R.sp, form: Math.max(0, formFor(R.lv) - 1), lv: Math.max(1, Math.min(R.lv - 1, S.hunter.lv + 6)), mettle: Math.max(TWISTS[R.twist]?.stars || 1, weighted(S, [[1, 30], [2, 32], [3, 22], [4, 11], [5, 5]])), tries: 3, sure: !S.shadows.length, open: !!e.st.open };
     if (R.story) Object.assign(R.bind, { mettle: 4, sure: true, name: GATES[R.story].bound, pic: e.pic });
+    R.bind.mettle = Math.min(5, R.bind.mettle + star);
     if (R.story && GATES[R.story].self) R.bind = null;
-    R.phase = R.bind ? 'bind' : 'done';
-    pay(S);
+    if (own) R.left = { ...own, from: e.name };
+    pay(S); if (R.bind) R.phase = 'bind'; else spoils(S);
     return;
   }
   if (R.kind === 'siege') {
@@ -238,7 +281,7 @@ export function retreat(S) { lose(S); S.raid.fled = true; return { ev: [] }; }
 export function bindChance(S, boost) {
   const b = S.raid.bind;
   if (b.name || (b.sure && b.tries === 1)) return 1; // whoever stood in a gate of the story has been waiting to be asked
-  const c = 0.5 - 0.035 * S.raid.rank + (S.hunter.lv - S.raid.lv) * 0.015 + S.hunter.wil * 0.004 + (has(S, 'rites') ? 0.12 : 0) + (S.raid.twist === 'twins' ? 0.15 : 0) + (b.open ? 0.15 : 0) + (boost ? 0.2 : 0);
+  const c = 0.5 - 0.035 * S.raid.rank + (S.hunter.lv - S.raid.lv) * 0.015 + S.hunter.wil * 0.004 + (has(S, 'rites') ? 0.12 : 0) + on(S, 'votive') / 100 + (S.raid.twist === 'twins' ? 0.15 : 0) + (b.open ? 0.15 : 0) + (boost ? 0.2 : 0);
   return Math.max(0.12, Math.min(0.95, c));
 }
 export const boostCost = S => Math.round(6 + S.raid.lv * 0.8);
@@ -251,7 +294,7 @@ export function tryBind(S, boost) {
   b.tries--;
   const ok = chance(S, p);
   if (ok) { if (!b.name && S.shadows.length >= cap(S)) b.up = true; else join(S); } // in a full hall it stands there until you have chosen who goes
-  else if (!b.tries) R.phase = 'done';
+  else if (!b.tries) spoils(S);
   return { ev: [{ t: 'bind', ok, left: b.tries }] };
 }
 // What you raised is yours.
@@ -260,5 +303,5 @@ export function join(S) {
   S.shadows.push(sh);
   if (S.party.length < 3) S.party.push(sh.id);
   if (!S.seen.includes(b.sp)) { S.seen.push(b.sp); S.hunter.points++; R.fresh = true; }
-  S.stats.bound++; R.bound = sh.id; R.phase = 'done';
+  S.stats.bound++; R.bound = sh.id; spoils(S);
 }

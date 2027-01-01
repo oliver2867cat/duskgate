@@ -1,5 +1,5 @@
 // The whole game as one JSON state and one function, act(state, action).
-import { SPECIES, GUILDS, SKILLS, TECH, TECH_COST, TERRAIN, BUILDINGS, QUESTS, LEVELS, EVOLVE_LEVEL, EVOLVE_COST, STATS, GEAR, SKILL_PRICE, CROWN, TEMPER_COST, gearCost, absorbCost, studyCost, FINAL_DAY, LAST_DAY, rankOf } from './data.js';
+import { SPECIES, GUILDS, SKILLS, TECH, TECH_COST, TERRAIN, BUILDINGS, QUESTS, LEVELS, EVOLVE_LEVEL, EVOLVE_COST, STATS, GEAR, PIECES, GIFT, CARRY, SKILL_PRICE, CROWN, TEMPER_COST, pieceOf, the, gearCost, absorbCost, studyCost, FINAL_DAY, LAST_DAY, rankOf } from './data.js';
 export { studyCost };
 import { int, pick, chance, shuffle } from './rng.js';
 import { xpNeed, levelUp, bump, shadowName, kindName } from './battle.js';
@@ -14,7 +14,7 @@ const has = (S, t) => S.tech.done.includes(t);
 export function newGame(seed, level = 'standard') {
   const S = {
     v: VERSION, seed: seed | 0, level, day: 1, gold: 90, ess: 20, raids: 2, dread: 0, nextId: 1,
-    hunter: { lv: 1, xp: 0, str: 0, vit: 0, agi: 0, wil: 0, points: 3, skills: ['cut'], gear: { blade: 0, coat: 0, banner: 0 }, fed: 0 },
+    hunter: { lv: 1, xp: 0, str: 0, vit: 0, agi: 0, wil: 0, points: 3, skills: ['cut'], gear: { blade: 0, coat: 0, banner: 0 }, found: {}, worn: { blade: null, coat: null, banner: null }, fed: 0 },
     shadows: [], party: [], seen: [], tech: { done: [], cur: null, bank: 0 },
     quests: null, report: null, event: null, heard: [], raid: null, finale: null, over: null,
     stats: { raids: 0, gates: [0, 0, 0, 0, 0, 0], bound: 0, best: 1 }, story: newStory(),
@@ -22,8 +22,8 @@ export function newGame(seed, level = 'standard') {
   W.makeWorld(S);
   // Three starter gates beside the hall, each with a different first shadow.
   const hall = S.map.find(t => t.hall), near = shuffle(S, W.landNear(S, hall.i)).slice(0, 3);
-  const starters = shuffle(S, [pick(S, ['hound', 'candle']), pick(S, ['spider', 'stag']), pick(S, ['bat', 'boar']), pick(S, ['crow', 'duelist']), pick(S, ['serpent', 'angler'])]);
-  near.forEach((t, k) => { t.owner = -1; W.openGate(S, t, 1, starters[k], 7).first = true; });
+  const starters = shuffle(S, [pick(S, ['hound', 'candle']), pick(S, ['stag', 'stag']), pick(S, ['bat', 'boar']), pick(S, ['crow', 'duelist']), pick(S, ['serpent', 'angler'])]);
+  near.forEach((t, k) => { t.owner = -1; const g = W.openGate(S, t, 1, starters[k], 7); g.first = true; delete g.gear; }); // what you find in the first one stands behind its doors: a spider and a crab
   newQuests(S);
   return S;
 }
@@ -175,6 +175,10 @@ const HOME = {
   },
   temper(S, a) { const sh = shadow(S, a.id); need(sh.mettle < 5, 'It has every star.'); pay(S, 'ess', TEMPER_COST[sh.mettle - 1]); sh.mettle++; },
   gear(S, a) { need(GEAR[a.k], 'No such gear.'); pay(S, 'gold', gearCost(S.hunter.gear[a.k])); S.hunter.gear[a.k]++; },
+  wear(S, a) { need(mine(S, a.id) && PIECES[a.id].slot in S.hunter.worn, 'You have not found that.'); S.hunter.worn[PIECES[a.id].slot] = a.id; unwrap(S, a.id); },
+  give(S, a, ev) { need(mine(S, a.id) && PIECES[a.id].slot === 'held', 'You have not found that.'); hand(S, a.id, a.to, ev); unwrap(S, a.id); },
+  // What somebody brought you, one thing after the other. Or what they had in their pockets all along: whatever you have nothing else for, you wear.
+  unpack(S) { need(S.waiting, 'Nothing is waiting for you.'); const { how, ids } = S.waiting; if (how !== 'pockets') return unwrap(S, ids[0]); S.hunter.worn = putOn(S); delete S.waiting; },
   absorb(S) { pay(S, 'ess', absorbCost(S.hunter.fed)); S.hunter.fed++; S.hunter.points++; },
   study(S) { need(Object.keys(TECH).every(k => has(S, k)), 'There is still something to research.'); const n = S.hunter.read || 0; need(S.tech.bank >= studyCost(n), 'Not enough insight.'); S.tech.bank -= studyCost(n); S.hunter.read = n + 1; S.hunter.points++; },
   answer(S, a, ev) { need(S.event, 'Nobody is asking.'); const s = answer(S, a.k); need(s, 'You cannot do that right now.'); if (s !== 'Nothing changes') ev.push({ t: 'toast', s }); },
@@ -201,6 +205,12 @@ const HOME = {
   },
   closeReport(S) { S.report = null; },
 };
+const mine = (S, id) => Object.hasOwn(PIECES, id) && S.hunter.found[id] >= 0;
+const unwrap = (S, id) => { const w = S.waiting; if (w && !(w.ids = w.ids.filter(k => k !== id)).length) delete S.waiting; };
+// What you would wear of it, where you wear nothing yet.
+export const putOn = S => { const on = { ...S.hunter.worn }; for (const id of S.waiting.ids) if (PIECES[id].slot in on) on[PIECES[id].slot] ||= id; return on; };
+// A shadow carries one thing, and each thing is with one of them. What it had before, you have back.
+function hand(S, id, to, ev) { const sh = to == null ? null : shadow(S, to); if (sh?.holds && sh.holds !== id) ev.push({ t: 'toast', s: `${shadowName(sh)} gives you back ${the(sh.holds)}` }); for (const s of S.shadows) if (s === sh || s.holds === id) delete s.holds; if (sh) sh.holds = id; }
 const know = (S, id) => { const all = Object.keys(SKILLS); S.hunter.skills.push(id); S.hunter.skills.sort((a, b) => all.indexOf(a) - all.indexOf(b)); };
 // Takes a shadow off whatever it is doing. Nobody leaves a post unnoticed.
 function recall(S, sh, ev) {
@@ -221,7 +231,10 @@ const RAID = {
   cast: (S, a) => fightOnly(S, { type: 'skill', id: a.id }),
   front: (S, a) => { const u = S.raid.party[a.k]; need(S.raid.phase === 'doors' && u?.hp > 0, 'They cannot lead right now.'); S.raid.lead = a.k; return { ev: [] }; },
   bind: (S, a) => { need(S.raid.phase === 'bind', 'Nothing to bind.'); return R.tryBind(S, a.boost); },
-  leave: S => { need(S.raid.phase === 'bind', 'Nothing to leave.'); S.raid.phase = 'done'; return { ev: [] }; },
+  wear: (S, a) => { need(S.raid.phase === 'loot' && a.id === S.raid.find.id && PIECES[a.id].slot !== 'held', 'Not during a raid.'); S.hunter.worn[PIECES[a.id].slot] = a.id; R.dress(S); R.seen(S); return { ev: [] }; },
+  give: (S, a) => { need(S.raid.phase === 'loot' && PIECES[S.raid.find.id].slot === 'held', 'Not during a raid.'); const ev = []; hand(S, S.raid.find.id, shadow(S, a.to).id, ev); R.dress(S); R.seen(S); return { ev }; },
+  keep: S => { need(S.raid.phase === 'loot', 'Nothing was found.'); R.seen(S); return { ev: [] }; },
+  leave: S => { need(S.raid.phase === 'bind', 'Nothing to leave.'); R.spoils(S); return { ev: [] }; },
   release: (S, a) => { need(S.raid.phase === 'bind' && S.raid.bind.up, 'Not during a raid.'); need(!shadow(S, a.id).from, 'That makes no room.'); const ev = []; freeShadow(S, a.id, ev); if (S.shadows.length < R.cap(S)) R.join(S); return { ev }; },
   retreat: S => { need(S.raid.phase === 'doors' || S.raid.phase === 'battle', 'The raid is over.'); return R.retreat(S); },
   finish: S => { need(S.raid.phase === 'done', 'The raid is not over.'); S.raid = null; return { ev: [] }; },
@@ -277,6 +290,22 @@ export function decodeSave(code) {
     return validSave(JSON.parse(j));
   } catch { return null; }
 }
+// What you found, wear and gave away. Somebody who has been in gates before beasts carried anything finds something waiting, and a gate within reach has more.
+function mendGear(S) {
+  const h = S.hunter, r = S.raid, old = !('found' in h), known = k => Object.hasOwn(PIECES, k), real = d => d && known(d.id) && Number.isInteger(d.rank) && d.rank >= 0 && d.rank <= 5;
+  h.found = Object.fromEntries(Object.entries(h.found && typeof h.found === 'object' ? h.found : {}).filter(([id, rank]) => real({ id, rank })));
+  if (old && S.stats.raids && !S.over) { for (const id of [...GIFT, ...S.story.shut.map(pieceOf)]) if (id) h.found[id] = rankOf(h.lv); S.waiting = { how: 'pockets', ids: Object.keys(h.found) }; }
+  h.worn = Object.fromEntries(Object.keys(GEAR).map(k => [k, known(h.worn?.[k]) && h.worn[k] in h.found && PIECES[h.worn[k]].slot === k ? h.worn[k] : null]));
+  S.shadows.forEach((s, k) => { if ('holds' in s && !(known(s.holds) && PIECES[s.holds].slot === 'held' && s.holds in h.found && S.shadows.findIndex(x => x.holds === s.holds) === k)) delete s.holds; });
+  for (const t of S.map) if (t.gate && 'gear' in t.gate && !known(t.gate.gear)) delete t.gate.gear; if (old) { const { seed } = S; for (const t of S.map) if (t.gate && !t.gate.story && !t.gate.first) W.load(S, t.gate, ['hoard', 'crown'].includes(t.gate.twist) ? 1 : CARRY); W.promise(S); S.seed = seed; }
+  if ('waiting' in S && !(S.waiting?.how && Array.isArray(S.waiting.ids) && S.waiting.ids.length && S.waiting.ids.every(k => known(k) && k in h.found))) delete S.waiting; if ('last' in S && !(S.last >= 0)) delete S.last;
+  if (!r) return; if (old) r.old = 1;
+  if ('got' in r) r.got = Array.isArray(r.got) ? r.got.filter(real) : []; if ('met' in r && !Array.isArray(r.met)) delete r.met;
+  for (const { st } of [r.battle?.enemy, ...(r.party || []), ...(r.battle?.party || [])].filter(u => u?.st)) if ('venom' in st && !(Array.isArray(st.venom) && st.venom.every(d => Array.isArray(d) && d.length === 2 && d.every(Number.isFinite)))) delete st.venom;
+  for (const u of [...(r.party || []), ...(r.battle?.party || [])]) { const sh = S.shadows.find(s => s.id === u.ref); delete u.holds; if (sh?.holds) u.holds = sh.holds; }
+  for (const d of [...(Array.isArray(r.doors) ? r.doors : []), r]) if (d?.prize?.k === 'gear' && !real(d.prize)) delete d.prize;
+  if (r.left && !real(r.left)) delete r.left; if (r.phase === 'loot' && !(real(r.find) && r.find.id in h.found)) R.seen(S);
+}
 // Opens a save or a code only if the game can really play it: the right shape, known kinds, real numbers.
 // Small things are put right instead, such as a post held by a shadow that is gone.
 export function validSave(S) {
@@ -294,7 +323,7 @@ export function validSave(S) {
     if (S.beaten && !(typeof S.beaten === 'object' && Object.values(S.beaten).every(Number.isFinite))) delete S.beaten;
     if ('crown' in S && !(S.crown && nums(S.crown, 'day', 'n', 'won') && S.crown.won >= 0 && S.crown.won <= CROWN.most)) delete S.crown;
     for (const t of S.map) { if (t.guard != null && !here(t.guard)) t.guard = null; if (t.gate?.sent) t.gate.sent = t.gate.sent.filter(here); }
-    mendStory(S);
+    mendStory(S); mendGear(S);
     return S;
   } catch { return null; }
 }

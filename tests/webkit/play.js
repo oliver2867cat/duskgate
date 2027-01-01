@@ -17,10 +17,12 @@
     const map = await import(new URL('js/map.js', location).href), W = await import(new URL('js/world.js', location).href);
     const tap = async t => { const c = $('.mapbox canvas'), b = c.getBoundingClientRect(), k = Math.min(b.width / map.MAP_W, b.height / map.MAP_H), [x, y] = map.centre(t.i); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + (b.width - map.MAP_W * k) / 2 + x * k, clientY: b.top + (b.height - map.MAP_H * k) / 2 + y * k })); await rest(150); };
     const enter = async () => { await tap(S().map.find(t => t.gate?.first) || S().map.find(t => t.gate && W.canReach(S(), t))); await press(by('Raid')); return until(() => S().raid); };
+    // Looks at what was left behind, and takes it.
+    let finds = 0; const take = async name => { for (let n = 0; n < 4 && S().raid?.phase === 'loot'; n++) { if (!await until(() => $('#prize.find'), 4000)) { ok(`${name}: what it left is shown`, false); break; } if (finds++ < 2) { ok(`${name}: it leaves something (${S().raid.find.id})`, await pictures()); await rest(700); await snap(`${name}-find-${finds}`); } await press(by('Use it') || $('.hands button') || by('Go on') || by('Keep it for later')); await hear(); } };
     // Picks the hardest move each round until the raid is over, however it goes.
     const raid = async name => {
       let shot = 0, round = 0; for (let n = 0; n < 90 && S().raid && !['bind', 'done'].includes(S().raid.phase); n++) {
-        await hear();
+        await hear(); if (S().raid.phase === 'loot') { await take(name); continue; }
         // The save is a step ahead of the screen while a move is being played, so wait for the screen before the next tap.
         if (S().raid.phase === 'doors') { if (!await until(() => $('.doors button'), 3000)) { ok(`${name}: the doors appear`, false); break; } const was = raw(); await press($('.doors button')); if (!await until(() => raw() !== was, 1500)) { ok(`${name}: a door answers a tap`, false); break; } continue; }
         if ($('.moves') && !shot++) { ok(`${name}: pictures show in a fight`, await pictures()); await snap(`${name}-fight`); }
@@ -29,7 +31,7 @@
       }
       ok(`${name}: the raid plays to its end`, ['bind', 'done'].includes(S().raid?.phase), `${round} saved steps, ${S().raid?.phase}`);
       await hear(); await until(() => by('Tell it to get up') || by('Let it go') || by('Back to the map'));
-      if (S().raid?.phase === 'bind') { by('Tell it to get up')?.click(); await rest(1450); await snap(`${name}-rising`); await until(calm); for (let n = 0; n < 4 && S().raid?.phase === 'bind'; n++) await press(by('Tell it to get up') || by('Let it go')); await hear(); }
+      if (S().raid?.phase === 'bind') { by('Tell it to get up')?.click(); await rest(1450); await snap(`${name}-rising`); await until(calm); for (let n = 0; n < 4 && S().raid?.phase === 'bind'; n++) await press(by('Tell it to get up') || by('Let it go')); await hear(); await take(name); }
       await until(() => by('Back to the map')); await pictures(); await snap(`${name}-end`); await press(by('Back to the map')); await hear(); ok(`${name}: back on the map`, !!$('.mapbox canvas') && !S().raid);
     };
     const tour = async name => { for (const t of ['Shadows', 'Hunter', 'Research', 'Guilds']) { await tab(t); ok(`${name}: ${t} opens with its pictures`, !!app().children.length && (await pictures() || t === 'Guilds' || t === 'Research')); await snap(`${name}-${t.toLowerCase()}`); } await tab('Map'); };

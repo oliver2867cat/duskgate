@@ -7,7 +7,7 @@ import * as W from '../js/world.js';
 import { muster } from '../js/raid.js';
 import { SCENES } from '../js/script.js';
 import * as bot from './bot.mjs';
-import { newGame, read, sweep, staged } from './stage.mjs';
+import { newGame, read, sweep, staged, onward } from './stage.mjs';
 import { U, R, words, buttons } from './see.mjs';
 import { xpNeed } from '../js/battle.js';
 
@@ -60,7 +60,7 @@ test('no shadow goes near a crown without you, and it says what the splinter is 
   const [S, t] = crown(); S.shadows.push({ id: 300, sp: 'bat', form: 2, lv: 60, xp: 0, mettle: 5 }); const was = JSON.stringify(S);
   assert.match(act(S, { type: 'send', i: t.i, id: 300 }).err, /without you/); assert.equal(JSON.stringify(S), was);
   const html = U.panel(S, t.i), says = words(html); assert.match(says, /Crowned\. .*splinter.*Sovereign/); assert.ok(!buttons(html).some(b => /Send/.test(b.says)), 'so there is nobody to send'); assert.ok(buttons(html).some(b => /Shadows refuse/.test(b.says) && b.off));
-  t.owner = 0; t.since = 0; t.b = { type: 'market', lv: 2 }; assert.match(words(U.panel(S, t.i)), /−\d+ gold.* a day\./, 'on your own land it says what it costs you as well'); t.b = { type: 'yard', lv: 1 }; assert.match(words(U.panel(S, t.i)), /Nobody trains here/); t.owner = -1; t.b = null;
+  t.owner = 0; t.since = 0; t.b = { type: 'market', lv: 2 }; assert.match(words(U.panel(S, t.i)), /−\d+ gold.* a day\./, 'on your own land it says what it costs you as well'); t.b = { type: 'yard', lv: 1 }; for (const gear of [undefined, 'glass']) { t.gate.gear = gear; assert.match(words(U.panel(S, t.i)), /a day, no training\./); } t.owner = -1; t.b = null;
   const far = S.map.find(x => x.land && x.owner === -1 && !x.hall && !W.canReach(S, x)); if (far) { far.gate = t.gate; assert.doesNotMatch(words(U.panel(S, far.i)), /refuse/, 'from far away there is nobody to ask'); far.gate = null; }
   assert.ok(buttons(html).some(b => b.a.type === 'gate' && !b.off));
 });
@@ -76,7 +76,7 @@ test('its boss holds once at half its health and does what one of the three crow
     const S = quiet(ready(39)); S.crown = { day: 30, n, won: 0 }; night(S); const [t] = crowned(S); ok(S, { type: 'gate', i: t.i }); S.raid.idx = S.raid.rooms; S.raid.doors = null; ok(S, { type: 'door', k: 0 });
     const e = S.raid.battle.enemy; ways.push(e.trick); assert.equal(e.hold, true); assert.match(words(R.raidView(S)), /Holds at half health/);
     Object.assign(e, { hp: Math.ceil(e.max / 2) + 1, atk: 0, spd: 0 }); e.st.dodge = 0; S.raid.battle.intent = 'strike'; const r = ok(S, { type: 'move', id: 'strike' }); assert.ok(r.ev.some(x => x.t === 'hold'), 'the first blow is held'); assert.equal(S.raid.battle.enemy.hp, Math.ceil(e.max / 2));
-    for (let k = 0; k < 30 && S.raid.battle; k++) { const B = S.raid.battle; if (B.phase === 'replace') { ok(S, { type: 'swap', k: S.raid.party.findIndex(u => u.hp > 0) }); continue; } B.enemy.atk = 0; B.party[B.lead].st.stun = 0; ok(S, { type: 'move', id: 'strike' }); if (S.raid.battle && k === 8) assert.ok(S.raid.battle.enemy.hp < Math.ceil(e.max / 2), 'and only once'); if (k > 12 && S.raid.battle) S.raid.battle.enemy.hp = 1; }
+    for (let k = 0; k < 30 && S.raid.battle; k++) { const B = S.raid.battle; if (B.phase === 'replace') { ok(S, { type: 'swap', k: S.raid.party.findIndex(u => u.hp > 0) }); continue; } B.enemy.atk = 0; B.party[B.lead].st.stun = 0; ok(S, { type: 'move', id: 'strike' }); if (S.raid.battle && k === 8) assert.ok(S.raid.battle.enemy.hp < Math.ceil(e.max / 2), 'and only once'); if (k > 12 && S.raid.battle) { S.raid.battle.enemy.hp = 1; S.raid.battle.enemy.st.shield = 0; } }
     assert.equal(S.raid.won, true);
   }
   assert.deepEqual([...ways].sort(), ['tally', 'toll', 'turn']);
@@ -102,7 +102,7 @@ test('its splinter is kept, said and counted, and five of them take fifteen in a
   assert.match(words(R.raidView(S)), /splinter/); assert.ok(Math.abs(muster(S).cut - before - CROWN.cut) < 1e-9); ok(S, { type: 'finish' });
   const row = n => { S.crown.won = n; return muster(S).who.find(([a]) => /splinter/.test(a)); }; assert.match(row(1)[0], /^A splinter/); assert.match(row(5)[0], /^5 splinters/); assert.match(row(5)[1], /15% Sovereign health/); assert.equal(row(0), undefined);
   // and what gets up out of there is worth having
-  const [T, u] = crown(43); ok(T, { type: 'gate', i: u.i }); for (let n = 0; T.raid.phase !== 'bind' && n < 60; n++) { if (T.story.at) { read(T); continue; } if (T.raid.phase === 'doors') ok(T, { type: 'door', k: 0 }); else { const B = T.raid.battle; Object.assign(B.enemy, { hp: 1, hold: false, spd: 0 }); B.enemy.st.dodge = B.enemy.st.shield = 0; ok(T, { type: 'move', id: 'strike' }); } } assert.ok(T.raid.bind.mettle >= 3);
+  const [T, u] = crown(43); ok(T, { type: 'gate', i: u.i }); for (let n = 0; T.raid.phase !== 'bind' && n < 60; n++) { if (T.story.at) { read(T); continue; } if (T.raid.phase === 'loot') onward(T); else if (T.raid.phase === 'doors') ok(T, { type: 'door', k: 0 }); else { const B = T.raid.battle; Object.assign(B.enemy, { hp: 1, hold: false, spd: 0 }); B.enemy.st.dodge = B.enemy.st.shield = 0; ok(T, { type: 'move', id: 'strike' }); } } assert.ok(T.raid.bind.mettle >= 3);
   // at the Last Gate it is really weaker
   const boss = won => { const S = ready(52); S.finale = { tile: S.map.find(t => t.land && !t.hall && !t.gate).i, tries: 0 }; if (won) S.crown = { day: 46, n: 5, won }; ok(S, { type: 'final' }); for (let n = 0; !S.raid.battle && n < 40; n++) S.story.at ? read(S) : ok(S, { type: 'door', k: 0 }); return S.raid.battle.enemy.max; };
   assert.ok(Math.abs(boss(5) / boss(0) - 0.85) < 0.01, `${boss(5)} of ${boss(0)}`);

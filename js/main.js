@@ -1,6 +1,6 @@
 // Start-up, saving, taps.
 import { newGame, act, decodeSave, validSave, skillDue } from './game.js';
-import { formFor } from './world.js';
+import { formFor, carried } from './world.js';
 import * as U from './ui.js';
 import { raidView, retreatSheet, play, flash, setOf, camera } from './raidui.js';
 import { sceneView } from './sceneui.js';
@@ -18,6 +18,7 @@ let S = null, ui = { ...HOME, title: true }, busy = false, skip = false, tick = 
 const env = { offline: '', unsaved: false, endings: [] };
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const talking = () => !ui.title && S?.story.at;
+document.documentElement.classList.toggle('home', navigator.standalone === true); // from an iPhone's home screen: see #edge in the style sheet
 
 /* ---------- saving ---------- */
 
@@ -75,10 +76,12 @@ const loaded = new Map(); // fetched before they are needed: the boss, and what 
 function preload() {
   const R = S.raid, f = R && formFor(R.lv), all = S.story.at ? cast(S).map(([kind, n]) => kind === 'place' ? `img/place-${n}.webp` : /src="([^"]+)/.exec(U.face(S, n))[1]) : [];
   if (R) all.push(`img/place-${setOf(R)}.webp`, ...(R.kind === 'final' ? ['flame', 'thorn', 'stone', 'storm', 'tide'].map(e => U.src('sovereign', 0, e)) : R.story ? ['img/place-hall.webp', `img/${storyPic(S, R.story)}.webp`, U.src(R.sp, Math.max(0, f - 1), 'shadow'), ...(GATES[R.story].self ? [] : [`img/${R.battle?.enemy.pic || storyPic(S, R.story)}-fell.webp`])] : [U.src(R.sp, f), U.src(R.sp, f, 'fell'), U.src(R.sp, Math.max(0, f - 1), 'shadow')]));
+  if (R) for (const g of [...(Array.isArray(R.doors) ? R.doors.map(d => d?.prize) : []), R.prize, R.left, R.find, carried(S, S.map[R.i]?.gate)]) if (g?.id) all.push(`img/gear-${g.id}.webp`);
   for (const s of all) if (!loaded.has(s)) { const i = new Image(); i.src = s; loaded.set(s, i); }
 }
-let lastSheet = null;
-const scrolls = () => [...app.querySelectorAll('main,.body,.sheet,.skills')].map(e => [`${e.className.split(' ')[0]}${ui.tab}${ui.sel}${ui.sheet?.type}`, e]);
+// How far down you are is kept while the same page or the same sheet is drawn again. Another one opens at its top.
+let lastSheet = null, lastPage = null;
+const pageNow = () => `${ui.tab} ${ui.sel}`, scrolls = () => [...app.querySelectorAll('main,.body,.sheet,.skills')].map(e => [e.matches('.sheet') ? `sheet ${lastSheet}` : `${e.className.split(' ')[0]} ${lastPage}`, e]);
 function render() {
   const at = Object.fromEntries(scrolls().map(([k, e]) => [k, [e.scrollTop, e.scrollLeft]]));
   let h;
@@ -89,10 +92,10 @@ function render() {
   else if (S.raid) h = raidView(S);
   else if (S.over) h = U.overView(S, env);
   else h = (ui.tab === 'map' ? '' : U.place('tide', 'dim')) + U.hud(S, env) + (ui.tab === 'map' ? `<div class="mapview"><div class="mapbox"></div>${U.panel(S, ui.sel)}</div>` : { shadows: U.shadowsView, hunter: U.hunterView, tech: U.techView, guilds: U.guildsView }[ui.tab](S)) + U.nav(S, ui.tab);
-  const open = talk ? null : !ui.title && S?.report && !S.raid && !S.over ? { type: 'report' } : ui.sheet; // a sheet waits until everything is said
+  const home = !ui.title && S && !S.raid && !S.over, open = talk ? null : home && S.report ? { type: 'report' } : ui.sheet || (home && S.waiting ? { type: 'waiting' } : null); // a sheet waits until everything is said, and what somebody brought you until the others are closed
   if (open) h += open.type === 'retreat' ? (S.raid ? `<div class="veil" data-a='{"ui":"veil"}'><section class="sheet" role="dialog" aria-modal="true" aria-label="Leave the raid">${retreatSheet(S)}</section></div>` : '') : U.sheet(S, open, env);
   if (open && open.type === lastSheet) h = h.replace('class="sheet"', 'class="sheet still"');
-  lastSheet = open?.type ?? null;
+  lastSheet = open?.type ?? null; lastPage = pageNow();
   show(h);
   hear(talk ? view(S) : null);
   if (talk) full = performance.now() + (still.matches ? 250 : app.querySelectorAll('.line [style]').length * WORD + 180);
@@ -125,7 +128,7 @@ const pause = ms => skip ? Promise.resolve() : new Promise(r => { const t0 = per
 const REST = 350, LONG = 2000, NEAR = 40, THINK = 700, asks = () => !!app.querySelector('.scene.asks'), scene = () => [S.raid?.phase, S.raid?.idx, S.raid?.battle?.phase, S.raid?.bind?.tries, !!S.report, S.over, S.story.at?.id].join();
 let lastTap = -THINK, rested = true, shown = 0, first = { on: null };
 const WORD = 22; let full = 0; // the words of a line come one after the other, this many milliseconds apart, and are all there at `full`
-const KEEP = new Set(['train', 'temper', 'party', 'lead', 'evolve', 'send', ...Object.keys(TALK)]); // these leave their sheet open, or waiting
+const KEEP = new Set(['train', 'temper', 'party', 'lead', 'evolve', 'send', 'wear', 'give', 'gear', 'unpack', ...Object.keys(TALK)]); // these leave their sheet open, or waiting
 async function doAct(a) {
   if (a.field) { a = { ...a, s: document.getElementById(a.field).value }; delete a.field; if (!cleanName(a.s)) return toast('A name needs at least one letter or number.'); }
   const was = S.raid && !S.story.at && structuredClone(S.raid), at = scene(), before = a.type === 'endDay' ? JSON.stringify(S) : null, form = a.type === 'evolve';
@@ -134,7 +137,7 @@ async function doAct(a) {
   if (scene() !== at) rested = false;
   if (before) write(PREV, before);
   // The result is saved before the animation plays, so closing the app mid-animation loses nothing.
-  if (!KEEP.has(a.type)) ui.sheet = a.type === 'name' ? { type: 'shadow', id: a.id } : null;
+  if (!KEEP.has(a.type)) ui.sheet = a.type === 'name' ? { type: 'shadow', id: a.id } : null; else if (a.type === 'give' && ui.sheet?.type === 'hand') ui.sheet = { type: 'shadow', id: ui.sheet.id };
   if (['gate', 'final', 'siege', 'field', 'endDay'].includes(a.type)) ui.sel = null;
   if (a.type === 'finish' && !S.over && skillDue(S)) ui.sheet = { type: 'rank' };
   if (a.type === 'closeReport' && S.event) ui.sheet = { type: 'event' };
@@ -151,9 +154,10 @@ async function doAct(a) {
   const ups = {}, say = [];
   for (const e of out.ev) { if (e.t === 'toast') say.push(e.s); if (e.t === 'xp') for (const u of e.ups) ups[u.name] = u.lv; }
   if (Object.keys(ups).length) say.push(`Level up: ${Object.entries(ups).map(([n, l]) => `${n} ${l}`).join(', ')}`);
-  if (talking() && !TALK[a.type]) waiting.push(...say.splice(0)); else if (!talking()) { if (!S.over) say.unshift(...waiting); waiting = []; }
+  if (talking() && !TALK[a.type]) { waiting.push(...say.splice(0)); toasts.replaceChildren(); } else if (!talking()) { if (!S.over) say.unshift(...waiting); waiting = []; }
   say.forEach(toast);
   if (say.some(s => /^Level up/.test(s)) || ['stat', 'train', 'temper', 'gear', 'absorb'].includes(a.type)) sound('level');
+  if (['wear', 'give'].includes(a.type)) sound('guard');
   if (form) { sound('rise'); flash('#8a4dff', 900); }
 }
 const VIEW = {

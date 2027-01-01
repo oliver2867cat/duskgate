@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, techCost } from '../js/game.js';
-import { newGame, read } from './stage.mjs';
+import { newGame, read, onward } from './stage.mjs';
 import { SPECIES, SKILLS, TWISTS, TECH, LAST_DAY } from '../js/data.js';
 import { enemyUnit, hunterUnit, shadowUnit, hunterStats, shadowStats, startBattle, xpNeed, expected, moveOf } from '../js/battle.js';
 import { muster } from '../js/raid.js';
@@ -63,7 +63,7 @@ test('in the dark, the numbers do not give a guard away', () => {
 
 test('the end of a raid speaks of that end, not of the room before it', () => {
   const old = 'A clear spring. The party heals 40% and your mana is full.';
-  const end = win => { const S = newGame(6); add(S, 'golem', 20); const B = arena(S, ['bat'], 20); S.raid.note = old; B.intent = 'none'; if (win) B.enemy.hp = 1; else S.raid.party.forEach(u => { u.hp = u.ref === 'hunter' ? 1 : 0; }), B.lead = 0, B.enemy.spd = 999, B.intent = 'strike'; ok(S, { type: 'move', id: 'strike' }); return S; };
+  const end = win => { const S = newGame(6); add(S, 'golem', 20); const B = arena(S, ['bat'], 20); S.raid.note = old; B.intent = 'none'; if (win) B.enemy.hp = 1; else S.raid.party.forEach(u => { u.hp = u.ref === 'hunter' ? 1 : 0; }), B.lead = 0, B.enemy.spd = 999, B.intent = 'strike'; ok(S, { type: 'move', id: 'strike' }); return onward(S); };
   const won = end(true); assert.equal(won.raid.phase, 'bind'); ok(won, { type: 'bind' }); while (won.raid.phase === 'bind') ok(won, { type: 'bind' }); assert.ok(words(R.raidView(won)).includes(SPECIES.bat.lore), words(R.raidView(won)));
   const lost = end(false), said = words(R.raidView(lost)); assert.equal(lost.raid.won, false); assert.ok(said.includes('You keep half') && !said.includes('spring'), said);
   assert.ok(!/morning/.test(said), 'nobody has to wait for morning'); ok(lost, { type: 'finish' }); assert.ok(hunterUnit(lost).hp === hunterUnit(lost).max);
